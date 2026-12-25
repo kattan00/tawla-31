@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>طاولة 31 المصرية — أونلاين</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 14px;
+    }
+    .box {
+      max-width: 650px;
+      margin: auto;
+      background: #1e293b;
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 14px 36px rgba(0,0,0,.45);
+    }
+    h2 { margin: 0; font-size: 20px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+    input, button {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 0;
+      font-size: 13.5px;
+    }
+    input {
+      flex: 1;
+      min-width: 150px;
+      background: #0f172a;
+      color: #fff;
+      border: 1px solid #475569;
+    }
+    button { cursor: pointer; font-weight: 700; background: #22c55e; color: #052e16; }
+    button.sec { background: #38bdf8; color: #082f49; }
+    button.fb { background: #1877f2; color: #fff; }
+    button.chip { background: #334155; color: #f8fafc; font-size: 12px; padding: 6px 10px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .hidden { display: none !important; }
+
+    .invite-box {
+      background: #0f172a;
+      border: 1px dashed #38bdf8;
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+    }
+    .invite-box input { padding: 6px 8px; font-size: 12px; direction: ltr; text-align: left; }
+
+    .players-bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+    .p-card {
+      display: flex;
+      gap: 9px;
+      align-items: center;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%; background: #334155;
+      display: grid; place-items: center; font-size: 18px; font-weight: 800;
+      border: 2px solid #f59e0b; flex-shrink: 0; overflow: hidden;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .meta-line { color: #cbd5e1; font-size: 12px; margin-top: 2px; font-weight: 700; }
+    .title-tag { color: #fbbf24; font-size: 11px; font-weight: 800; }
+
+    .status-strip {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      background: #0f172a;
+      border: 1px solid #f59e0b;
+      color: #fef3c7;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .timer-wrap { position: relative; width: 46px; height: 46px; display: grid; place-items: center; flex-shrink: 0; }
+    .timer-wrap svg { transform: rotate(-90deg); width: 46px; height: 46px; }
+    .timer-ring-bg { fill: none; stroke: #334155; stroke-width: 4; }
+    .timer-ring-fg { fill: none; stroke: #22c55e; stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset .25s linear, stroke .25s ease; }
+    .timer-text { position: absolute; font-size: 12px; font-weight: 900; color: #f8fafc; }
+
+    .end-match-bar {
+      background: #0f172a; border: 1px solid #22c55e; border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 10px; display: flex;
+      justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 13px; font-weight: 800;
+    }
+
+    .board-frame {
+      background: linear-gradient(160deg, #6e3f1e, #43220d);
+      padding: 11px; border-radius: 14px; border: 3px solid #8b5a2b;
+      box-shadow: inset 0 0 0 2px #2b1407, 0 14px 30px rgba(0,0,0,.5);
+    }
+    .board-inner {
+      direction: ltr; position: relative; display: grid;
+      grid-template-columns: 1fr 22px 1fr; background: #c79356;
+      border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden; height: 570px;
+    }
+    .bar { position: relative; background: linear-gradient(90deg, #4b2810, #6d3d1b, #4b2810); border-inline: 2px solid #331909; }
+    .bar::before, .bar::after {
+      content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+      width: 7px; height: 54px; border-radius: 3px;
+      background: linear-gradient(180deg, #f3d27a, #b68427, #f3d27a);
+    }
+    .bar::before { top: 23%; }
+    .bar::after { bottom: 23%; }
+
+    .half { display: grid; grid-template-rows: 1fr 1fr; }
+    .half-row { display: grid; grid-template-columns: repeat(6, 1fr); height: 100%; }
+
+    .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; }
+    .pt.top { justify-content: flex-start; }
+    .pt.bot { justify-content: flex-end; }
+    .pt::before {
+      content: ""; position: absolute; inset: 0 1px; z-index: 0;
+      clip-path: polygon(50% 92%, 0 0, 100% 0);
+      background: linear-gradient(180deg, #5d2c16, #38180a);
+    }
+    .pt.alt::before { background: linear-gradient(180deg, #edd093, #c99c58); }
+    .pt.bot::before { clip-path: polygon(50% 8%, 0 100%, 100% 100%); }
+    .pt.selected { outline: 2px solid #38bdf8; z-index: 3; }
+    .pt.target { box-shadow: inset 0 0 0 3px #22c55e; z-index: 2; }
+    .pt.just-moved { box-shadow: inset 0 0 0 3px #10b981; z-index: 2; }
+
+    .pt-num { position: relative; z-index: 2; font-size: 9px; font-weight: 800; color: #fef3c7; text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+    .pt.alt .pt-num { color: #3a1d0c; text-shadow: none; }
+
+    .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; margin-top: 2px; }
+    .pt.bot .stack { flex-direction: column-reverse; margin-top: 0; margin-bottom: 2px; }
+
+    .checker {
+      width: 30px; height: 30px; border-radius: 50%; margin-top: -13px;
+      display: grid; place-items: center; font-size: 11px; font-weight: 900;
+      box-shadow: 0 3px 5px rgba(0,0,0,.45), inset 0 2px 3px rgba(255,255,255,.35);
+    }
+    .stack .checker:first-child { margin-top: 0; }
+    .checker.w { background: radial-gradient(circle at 35% 30%, #fffdf7, #e6d4b3 70%, #bfa376); color: #2c1b0b; border: 2px solid #8f6f43; }
+    .checker.b { background: radial-gradient(circle at 35% 30%, #4b5563, #18181b 72%, #09090b); color: #f8fafc; border: 2px solid #52525b; }
+
+    .dice-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: flex-end; padding-right: 12%; z-index: 6; }
+    .dice-group { display: flex; gap: 10px; background: rgba(15, 23, 42, .25); padding: 8px 12px; border-radius: 999px; box-shadow: 0 8px 20px rgba(0,0,0,.35); }
+    .die-orb {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, #ffffff, #e2e8f0 75%, #cbd5e1);
+      border: 2px solid #334155; display: grid; grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr); padding: 7px; place-items: center;
+      box-shadow: 0 6px 14px rgba(0,0,0,.45), inset 0 2px 4px rgba(255,255,255,.85);
+    }
+    .die-orb.tumble { animation: diceTumble 620ms cubic-bezier(.22, .85, .36, 1); }
+    @keyframes diceTumble {
+      0%   { transform: translate3d(26px, -24px, 0) rotate(0deg) scale(1.18); }
+      35%  { transform: translate3d(-12px, 16px, 0) rotate(210deg) scale(1.08); }
+      70%  { transform: translate3d(9px, -8px, 0) rotate(440deg) scale(1.13); }
+      100% { transform: translate3d(0, 0, 0) rotate(540deg) scale(1); }
+    }
+    .pip { width: 6px; height: 6px; border-radius: 50%; background: #0f172a; opacity: 0; }
+    .pip.on { opacity: 1; }
+
+    .reaction-bubble {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 10;
+      background: rgba(15, 23, 42, .92); color: #fef3c7; border: 2px solid #f59e0b;
+      border-radius: 999px; padding: 8px 16px; font-size: 15px; font-weight: 800;
+      display: none; gap: 8px; align-items: center;
+    }
+    .reaction-bubble.show { display: flex; }
+
+    .panel { margin-top: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; }
+    .panel-title { font-size: 12.5px; font-weight: 800; color: #38bdf8; margin-bottom: 6px; }
+    .lb-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 4px 0; border-bottom: 1px solid #1e293b; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+      <h2>🎲 طاولة 31</h2>
+      <div class="row" style="margin:0;">
+        <button id="soundToggleBtn" class="chip" onclick="toggleSound()">🔊 الصوت: يعمل</button>
+        <button id="inviteBtn" class="chip hidden" onclick="copyInviteLink()">🔗 دعوة صديق</button>
+        <button id="newMatchBtn" class="chip hidden" onclick="startFreshMatch()">جيم جديد</button>
+      </div>
+    </div>
+
+    <div id="inviteBox" class="invite-box hidden">
+      <input id="inviteUrlInput" readonly />
+      <button class="chip" onclick="copyInviteLink()">نسخ</button>
+    </div>
+
+    <div id="lobbyPanel">
+      <div class="row">
+        <input id="playerNameInput" placeholder="اكتب اسمك للعب" />
+        <button class="sec" onclick="quickPlay()">دخول سريع للعب</button>
+        <button class="fb" onclick="loginWithFacebook()">دخول بفيسبوك</button>
+      </div>
+    </div>
+
+    <div class="players-bar">
+      <div class="p-card">
+        <div id="p1Avatar" class="avatar">أ</div>
+        <div>
+          <strong id="p1Name">بانتظار لاعب</strong> <span id="p1Title" class="title-tag"></span>
+          <div class="meta-line">مستوى: <span id="p1Level">1</span> | نقاط: <span id="p1Score">0</span></div>
+        </div>
+      </div>
+
+      <div style="font-size:12px;color:#f59e0b;font-weight:800;text-align:center;">VS</div>
+
+      <div class="p-card">
+        <div id="p2Avatar" class="avatar">ب</div>
+        <div>
+          <strong id="p2Name">بانتظار لاعب</strong> <span id="p2Title" class="title-tag"></span>
+          <div class="meta-line">مستوى: <span id="p2Level">1</span> | نقاط: <span id="p2Score">0</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-strip">
+      <div id="openingBanner">ادخل اللعبة لبدء قرعة الزهر أو الانضمام لطاولة منتظرة</div>
+      <div class="timer-wrap" title="وقت الدور (20 ثانية)">
+        <svg viewBox="0 0 46 46">
+          <circle class="timer-ring-bg" cx="23" cy="23" r="19" />
+          <circle id="timerRing" class="timer-ring-fg" cx="23" cy="23" r="19" stroke-dasharray="119.38" stroke-dashoffset="0" />
+        </svg>
+        <span id="timerText" class="timer-text">20</span>
+      </div>
+    </div>
+
+    <div id="endMatchBar" class="end-match-bar hidden">
+      <span id="endMatchText">انتهى الجيم</span>
+      <button onclick="startFreshMatch()">إعادة مطابقة فورية</button>
+    </div>
+
+    <div class="row">
+      <button id="rollBtn" onclick="handleRollClick()" disabled>رمي زهر القرعة</button>
+      <span id="remDiceText" style="font-size:13px;color:#cbd5e1;">المتبقي: []</span>
+    </div>
+
+    <div class="board-frame">
+      <div class="board-inner">
+        <div id="reactionBubble" class="reaction-bubble"></div>
+        <div class="half">
+          <div id="topLeft" class="half-row"></div>
+          <div id="botLeft" class="half-row"></div>
+        </div>
+        <div class="bar"></div>
+        <div class="half">
+          <div id="topRight" class="half-row"></div>
+          <div id="botRight" class="half-row"></div>
+        </div>
+        <div class="dice-overlay">
+          <div class="dice-group">
+            <div id="d1" class="die-orb"></div>
+            <div id="d2" class="die-orb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">💬 رسائل سريعة وصور تعبيرية</div>
+      <div class="row" id="quickMessages" style="margin-bottom:6px;"></div>
+      <div class="row" id="stickerBank" style="margin:0;"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">🏆 الهاي سكور</div>
+      <div id="leaderboard"></div>
+    </div>
+
+    <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:10px;"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get, onValue, runTransaction, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getAuth, FacebookAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBZdVDD00Bnzl_c5jlNQ6RAcjpjO-tRbkc",
+      authDomain: "tawla31-330a3.firebaseapp.com",
+      databaseURL: "https://tawla31-330a3-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tawla31-330a3",
+      storageBucket: "tawla31-330a3.firebasestorage.app",
+      messagingSenderId: "83566921074",
+      appId: "1:83566921074:web:c29be50e512a89b20749eb"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const auth = getAuth(app);
+
+    const TARGET_SCORE = 31;
+    const MIN_TURNS_TO_WIN = 3;
+    const POINTS_PER_LEVEL = 100;
+    const TURN_SECONDS = 20;
+    const MAX_MISSED_TURNS = 3;
+    const TIMEOUT_FORFEIT_POINTS = 31;
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 19;
+
+    const QUICK_MESSAGES = ["ما تخلص!", "آسف", "ما بتعرفش تلعب", "حلوة النقلة", "دبل نار!"];
+    const STICKER_BANK = [
+      { id: "clap", icon: "👏", label: "تصفيق" },
+      { id: "laugh", icon: "😂", label: "ضحك" },
+      { id: "fire", icon: "🔥", label: "حماس" },
+      { id: "shock", icon: "😲", label: "مفاجأة" },
+      { id: "crown", icon: "👑", label: "ملك 31" }
+    ];
+
+    const TOP_LEFT  = [12, 11, 10, 9, 8, 7];
+    const TOP_RIGHT = [6, 5, 4, 3, 2, 1];
+    const BOT_LEFT  = [13, 14, 15, 16, 17, 18];
+    const BOT_RIGHT = [19, 20, 21, 22, 23, 24];
+    const P1_TRACK = [1,2,3,4,5,6,7,8,9,10,11,12, 24,23,22,21,20,19,18,17,16,15,14,13];
+    const P2_TRACK = [24,23,22,21,20,19,18,17,16,15,14,13, 1,2,3,4,5,6,7,8,9,10,11,12];
+    const PIP_MAP = { 1:[4], 2:[0,8], 3:[0,4,8], 4:[0,2,6,8], 5:[0,2,4,6,8], 6:[0,2,3,5,6,8] };
+
+    let roomId = "";
+    let myRole = "";
+    let myPhotoUrl = "";
+    let currentState = null;
+    let reactionTimer = null;
+    let tumbleTimer = null;
+    let lastSeenRollSeq = 0;
+    let lastNotifiedTurnKey = "";
+    let winAwardedForMatch = false;
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    const stepToPoint = (role, step) => (role === "p1" ? P1_TRACK[step - 1] : P2_TRACK[step - 1]);
+    const enemyOf = (role) => (role === "p1" ? "p2" : "p1");
+    const sanitizeKey = (name) => (name || "guest").trim().toLowerCase().replace(/[.#$[\]/]/g, "_") || "guest";
+    const levelFromXp = (xp = 0) => Math.floor(Math.max(0, xp) / POINTS_PER_LEVEL) + 1;
+    const titleFromXp = (xp = 0) => xp >= 2000 ? "ملك الـ 31" : xp >= 1000 ? "الصقر" : "";
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    window.toggleSound = function() {
+      soundEnabled = !soundEnabled;
+      document.getElementById("soundToggleBtn").textContent = soundEnabled ? "🔊 الصوت: يعمل" : "🔇 الصوت: مكتوم";
+    };
+
+    function playDiceSound() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [0, 0.07, 0.14, 0.22].forEach((offset, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(190 + i * 55, now + offset);
+        gain.gain.setValueAtTime(0.11, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.06);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + offset); osc.stop(now + offset + 0.065);
+      });
+    }
+
+    function playTurnAlertSound() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [587.33, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.13);
+        gain.gain.setValueAtTime(0.14, now + i * 0.13);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.13 + 0.22);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + i * 0.13); osc.stop(now + i * 0.13 + 0.24);
+      });
+    }
+
+    const initialPieces = () => ({ p1: Array(15).fill(1), p2: Array(15).fill(1) });
+    const createInitialState = (status = "waiting") => ({
+      status,
+      turn: "p1",
+      phase: "opening_roll",
+      openingRound: 1,
+      openingTieText: "",
+      openingRolls: { p1: null, p2: null },
+      turnStartedAt: 0,
+      missedTurns: { p1: 0, p2: 0 },
+      dice: [1, 1],
+      lastDice: [1, 1],
+      rollSeq: 0,
+      doubleTotal: 0,
+      remainingDice: [],
+      selectedStep: { p1: 1, p2: 1 },
+      leadPieceIdx: { p1: 0, p2: 0 },
+      leadUnlocked: { p1: false, p2: false },
+      lastMovedPoint: null,
+      pieces: initialPieces(),
+      scores: { p1: 0, p2: 0 },
+      turnsCount: { p1: 0, p2: 0 },
+      players: { p1: null, p2: null },
+      winner: null,
+      forfeit: false,
+      rewardPoints: 0,
+      lastMove: ""
+    });
+
+    function getInviteCodeFromUrl() {
+      const params = new URLSearchParams(location.search);
+      return (params.get("invite") || params.get("room") || "").trim().toUpperCase();
+    }
+
+    function getInviteUrl() {
+      const url = new URL(location.href);
+      url.searchParams.set("invite", roomId);
+      return url.toString();
+    }
+
+    window.copyInviteLink = async function() {
+      if (!roomId) return;
+      const url = getInviteUrl();
+      const box = document.getElementById("inviteBox");
+      const inp = document.getElementById("inviteUrlInput");
+      inp.value = url;
+      box.classList.remove("hidden");
+      try {
+        await navigator.clipboard?.writeText(url);
+        document.getElementById("log").textContent = `تم نسخ رابط الدعوة للغرفة ${roomId}.`;
+      } catch {
+        inp.select();
+        document.getElementById("log").textContent = `انسخ رابط الدعوة للغرفة ${roomId} من الصندوق.`;
+      }
+    };
+
+    window.loginWithFacebook = async function() {
+      try {
+        const provider = new FacebookAuthProvider();
+        const res = await signInWithPopup(auth, provider);
+        document.getElementById("playerNameInput").value = res.user.displayName || "لاعب فيسبوك";
+        myPhotoUrl = res.user.photoURL || "";
+        await quickPlay();
+      } catch {
+        document.getElementById("log").textContent = "تعذر إتمام دخول فيسبوك حالياً. اكتب اسمك واضغط دخول سريع.";
+      }
+    };
+
+    function renderAvatarEl(elId, player, fallbackChar) {
+      const el = document.getElementById(elId);
+      if (player?.photoUrl) el.innerHTML = `<img src="${player.photoUrl}" alt="" />`;
+      else el.textContent = (player?.name || fallbackChar).trim().charAt(0) || fallbackChar;
+    }
+
+    async function getOrCreatePlayerMeta(name, photoUrl) {
+      const key = sanitizeKey(name);
+      const snap = await get(ref(db, `players/${key}`));
+      if (snap.exists()) return snap.val();
+      const fresh = { name, photoUrl: photoUrl || "", xp: 0, wins: 0 };
+      await set(ref(db, `players/${key}`), fresh);
+      return fresh;
+    }
+
+    function computeMatchRewardXp(state) {
+  const wRole = state.winner;
+  const enemy = enemyOf(wRole);
+  if (state.forfeit) {
+    return state.rewardPoints || TIMEOUT_FORFEIT_POINTS;
+  }
+  const enemyPieces = state.pieces?.[enemy] || [];
+  const remainingEnemyCheckers = enemyPieces.filter((s) => s < 24).length;
+  return Math.max(1, remainingEnemyCheckers);
+}
+
+
+    async function awardWinIfNeeded(state) {
+      if (!state || !state.winner || winAwardedForMatch) return;
+      winAwardedForMatch = true;
+      const wRole = state.winner;
+      const pInfo = state.players?.[wRole];
+      if (!pInfo?.name) return;
+      const key = sanitizeKey(pInfo.name);
+      const bonusXp = computeMatchRewardXp(state);
+      await runTransaction(ref(db, `players/${key}`), (cur) => {
+        const base = cur || { name: pInfo.name, photoUrl: pInfo.photoUrl || "", wins: 0, xp: 0 };
+        base.wins = (base.wins || 0) + 1;
+        base.xp = (base.xp || 0) + bonusXp;
+        if (pInfo.photoUrl) base.photoUrl = pInfo.photoUrl;
+        return base;
+      });
+    }
+
+    function watchLeaderboard() {
+      onValue(ref(db, "players"), (snap) => {
+        const box = document.getElementById("leaderboard");
+        box.innerHTML = "";
+        if (!snap.exists()) return;
+        const list = Object.values(snap.val()).sort((a, b) => (b.xp || 0) - (a.xp || 0)).slice(0, 6);
+        list.forEach((p, idx) => {
+          const lvl = levelFromXp(p.xp || 0);
+          const title = titleFromXp(p.xp || 0);
+          const row = document.createElement("div");
+          row.className = "lb-row";
+          row.innerHTML = `<span>#${idx + 1} <strong>${p.name}</strong> ${title ? `<span class="title-tag">(${title})</span>` : ""}</span><span>مستوى: ${lvl} | نقاط: ${p.xp || 0}</span>`;
+          box.appendChild(row);
+        });
+      });
+    }
+
+    async function findOpenWaitingRoom() {
+      const snap = await get(ref(db, "rooms"));
+      if (!snap.exists()) return null;
+      const entries = Object.entries(snap.val()).filter(([, r]) =>
+        r && r.status === "waiting" && !r.winner &&
+        ((r.players?.p1 && !r.players?.p2) || (!r.players?.p1 && r.players?.p2))
+      );
+      if (!entries.length) return null;
+      return entries[Math.floor(Math.random() * entries.length)][0];
+    }
+
+    window.quickPlay = async function() {
+      ensureAudio();
+      const rawName = document.getElementById("playerNameInput").value.trim();
+      if (!rawName) {
+        document.getElementById("log").textContent = "اكتب اسمك أولاً قبل الدخول.";
+        return;
+      }
+      const meta = await getOrCreatePlayerMeta(rawName, myPhotoUrl);
+      const profile = { name: rawName, photoUrl: myPhotoUrl || meta.photoUrl || "", xp: meta.xp || 0 };
+
+      const inviteCode = getInviteCodeFromUrl();
+      let targetRoom = inviteCode || (await findOpenWaitingRoom());
+
+      if (!targetRoom) {
+        targetRoom = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
+        myRole = "p1";
+        const fresh = createInitialState("waiting");
+        fresh.players.p1 = profile;
+        await set(ref(db, `rooms/${targetRoom}`), fresh);
+      } else {
+        const roomRef = ref(db, `rooms/${targetRoom}`);
+        let assignedRole = "";
+        await runTransaction(roomRef, (state) => {
+          if (!state) {
+            assignedRole = "p1";
+            const fresh = createInitialState("waiting");
+            fresh.players.p1 = profile;
+            return fresh;
+          }
+          if (!state.players?.p1) {
+            assignedRole = "p1";
+            state.players = { ...(state.players || {}), p1: profile };
+            state.status = state.players.p2 ? "playing" : "waiting";
+            return state;
+          }
+          if (!state.players?.p2) {
+            assignedRole = "p2";
+            state.players = { ...(state.players || {}), p2: profile };
+            state.status = "playing";
+            return state;
+          }
+          if (inviteCode) {
+            assignedRole = "p2";
+            const fresh = createInitialState("playing");
+            fresh.players = { p1: state.players.p1, p2: profile };
+            return fresh;
+          }
+          return state;
+        });
+
+        if (!assignedRole) {
+          targetRoom = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
+          assignedRole = "p1";
+          const fresh = createInitialState("waiting");
+          fresh.players.p1 = profile;
+          await set(ref(db, `rooms/${targetRoom}`), fresh);
+        }
+        myRole = assignedRole;
+      }
+
+      roomId = targetRoom;
+      document.getElementById("lobbyPanel").classList.add("hidden");
+      document.getElementById("inviteBtn").classList.remove("hidden");
+      document.getElementById("newMatchBtn").classList.remove("hidden");
+      document.getElementById("inviteUrlInput").value = getInviteUrl();
+      if (inviteCode) document.getElementById("inviteBox").classList.remove("hidden");
+
+      setupForfeitOnDisconnect(roomId, myRole);
+      winAwardedForMatch = false;
+      lastSeenRollSeq = 0;
+      lastNotifiedTurnKey = "";
+
+      onValue(ref(db, `rooms/${roomId}`), (s) => {
+        if (!s.exists()) return;
+        currentState = s.val();
+        renderBoard(currentState);
+      });
+    };
+
+    function setupForfeitOnDisconnect(roomCode, role) {
+      const presRef = ref(db, `rooms/${roomCode}/presence/${role}`);
+      set(presRef, { online: true, at: Date.now() });
+      onDisconnect(presRef).set({ online: false, at: Date.now() });
+
+      window.addEventListener("pagehide", () => {
+        set(presRef, { online: false, at: Date.now() }).catch(() => {});
+      });
+
+      onValue(ref(db, `rooms/${roomCode}/presence/${enemyOf(role)}`), async (snap) => {
+        if (!snap.exists() || !currentState || currentState.winner) return;
+        const enemyPres = snap.val();
+        const bothWereIn = Boolean(currentState.players?.p1 && currentState.players?.p2);
+        if (enemyPres.online === false && bothWereIn) {
+          await runTransaction(ref(db, `rooms/${roomCode}`), (state) => {
+            if (!state || state.winner) return state;
+            state.winner = role;
+            state.forfeit = true;
+            state.rewardPoints = TIMEOUT_FORFEIT_POINTS;
+            state.phase = "finished";
+            state.status = "finished";
+            state.lastMove = `خروج ${state.players?.[enemyOf(role)]?.name || "الخصم"} — فوز ${state.players?.[role]?.name || role} (+${TIMEOUT_FORFEIT_POINTS} نقطة)`;
+            return state;
+          });
+        }
+      });
+    }
+
+    function buildSocialBar() {
+      const msgBox = document.getElementById("quickMessages");
+      const stkBox = document.getElementById("stickerBank");
+      QUICK_MESSAGES.forEach((t) => {
+        const b = document.createElement("button");
+        b.className = "chip"; b.textContent = t;
+        b.onclick = () => sendReaction(t, "💬");
+        msgBox.appendChild(b);
+      });
+      STICKER_BANK.forEach((s) => {
+        const b = document.createElement("button");
+        b.className = "chip"; b.textContent = `${s.icon} ${s.label}`;
+        b.onclick = () => sendReaction(s.label, s.icon);
+        stkBox.appendChild(b);
+      });
+    }
+
+    window.sendReaction = async function(text, icon) {
+      if (!roomId) return;
+      const sender = document.getElementById("playerNameInput").value.trim() || myRole || "لاعب";
+      await set(ref(db, `rooms/${roomId}/reaction`), { text, icon, sender, ts: Date.now() });
+    };
+
+    function showReactionBubble(reaction) {
+      const el = document.getElementById("reactionBubble");
+      if (!reaction?.ts || Date.now() - reaction.ts > 5000) return;
+      el.innerHTML = `<span>${reaction.icon || "💬"}</span><span>${reaction.sender}: ${reaction.text}</span>`;
+      el.classList.add("show");
+      clearTimeout(reactionTimer);
+      reactionTimer = setTimeout(() => el.classList.remove("show"), 3500);
+    }
+
+    function renderDieOrb(el, val) {
+      el.innerHTML = "";
+      const safeVal = Math.min(6, Math.max(1, Number(val) || 1));
+      const active = new Set(PIP_MAP[safeVal] || []);
+      for (let i = 0; i < 9; i++) {
+        const d = document.createElement("span");
+        d.className = "pip" + (active.has(i) ? " on" : "");
+        el.appendChild(d);
+      }
+    }
+
+    function playDiceMotion(final1, final2) {
+      playDiceSound();
+      const d1 = document.getElementById("d1");
+      const d2 = document.getElementById("d2");
+      d1.classList.remove("tumble"); d2.classList.remove("tumble");
+      void d1.offsetWidth;
+      d1.classList.add("tumble"); d2.classList.add("tumble");
+
+      clearInterval(tumbleTimer);
+      let ticks = 0;
+      tumbleTimer = setInterval(() => {
+        ticks++;
+        if (ticks >= 7) {
+          clearInterval(tumbleTimer);
+          renderDieOrb(d1, final1); renderDieOrb(d2, final2);
+          return;
+        }
+        renderDieOrb(d1, Math.floor(Math.random() * 6) + 1);
+        renderDieOrb(d2, Math.floor(Math.random() * 6) + 1);
+      }, 75);
+    }
+
+    function hasEnemyAtPoint(state, role, pointId) {
+      const enemy = enemyOf(role);
+      return (state.pieces?.[enemy] || []).some((step) => stepToPoint(enemy, step) === pointId);
+    }
+
+    function validateMove(state, role, fromStep, steps) {
+      const myList = state.pieces?.[role] || [];
+      const leadIdx = state.leadPieceIdx?.[role] ?? 0;
+      const unlocked = Boolean(state.leadUnlocked?.[role]);
+      let idx = !unlocked ? (myList[leadIdx] === fromStep ? leadIdx : -1) : myList.findIndex((s) => s === fromStep);
+      if (idx === -1) return { ok: false, reason: "لا يوجد حجر صالح هنا" };
+      const targetStep = fromStep + steps;
+      if (targetStep > 24) return { ok: false, reason: `النقلة (${steps}) تتجاوز نهاية المسار` };
+      const targetPoint = stepToPoint(role, targetStep);
+      if (hasEnemyAtPoint(state, role, targetPoint)) return { ok: false, reason: `المثلث ${targetPoint} مشغول بالخصم` };
+      return { ok: true, idx, targetStep, targetPoint };
+    }
+
+    function getTargetsForStep(state, role, fromStep) {
+      const targets = new Set();
+      if (!state || state.winner || !role || state.turn !== role || state.phase !== "move") return targets;
+      const rem = Array.isArray(state.remainingDice) ? state.remainingDice : [];
+      rem.forEach((val) => {
+        const chk = validateMove(state, role, fromStep, val);
+        if (chk.ok) targets.add(chk.targetPoint);
+      });
+      const isDouble = state.dice?.[0] > 0 && state.dice?.[0] === state.dice?.[1];
+      if (rem.length === 2 && !isDouble) {
+        const sum = rem[0] + rem[1];
+        const chk = validateMove(state, role, fromStep, sum);
+        if (chk.ok) targets.add(chk.targetPoint);
+      }
+      return targets;
+    }
+
+    function hasAnyLegalMove(state, role, rem) {
+      if (!Array.isArray(rem) || !rem.length) return false;
+      const myList = state.pieces?.[role] || [];
+      const uniqueSteps = [...new Set(myList)];
+      const unlocked = Boolean(state.leadUnlocked?.[role]);
+      const leadIdx = state.leadPieceIdx?.[role] ?? 0;
+      const pool = [...new Set(rem)];
+      const isDouble = state.dice?.[0] > 0 && state.dice?.[0] === state.dice?.[1];
+      if (rem.length === 2 && !isDouble) pool.push(rem[0] + rem[1]);
+      for (const s of uniqueSteps) {
+        if (!unlocked && myList[leadIdx] !== s) continue;
+        for (const k of pool) if (validateMove(state, role, s, k).ok) return true;
+      }
+      return false;
+    }
+
+    function applyAutoMovesByDice(state, role) {
+      const rem = Array.isArray(state.remainingDice) ? [...state.remainingDice] : [];
+      if (!rem.length) return;
+      const myList = [...(state.pieces?.[role] || initialPieces()[role])];
+      let movedAny = false;
+
+      for (let i = 0; i < rem.length; i++) {
+        const val = rem[i];
+        const unlocked = Boolean(state.leadUnlocked?.[role]);
+        const leadIdx = state.leadPieceIdx?.[role] ?? 0;
+        const candidateSteps = unlocked ? [...new Set(myList)] : [myList[leadIdx]];
+
+        for (const fromStep of candidateSteps) {
+          const chk = validateMove({ ...state, pieces: { ...state.pieces, [role]: myList } }, role, fromStep, val);
+          if (chk.ok) {
+            myList[chk.idx] = chk.targetStep;
+            state.lastMovedPoint = chk.targetPoint;
+            if (chk.targetStep >= 13) state.leadUnlocked = { ...(state.leadUnlocked || {}), [role]: true };
+            movedAny = true;
+            break;
+          }
+        }
+      }
+      if (movedAny) {
+        state.pieces = { ...(state.pieces || initialPieces()), [role]: myList };
+      }
+      state.remainingDice = [];
+    }
+
+    function checkWinCondition(state, role) {
+      const score = state.scores?.[role] || 0;
+      const turns = state.turnsCount?.[role] || 0;
+      if (score >= TARGET_SCORE && turns >= MIN_TURNS_TO_WIN && !state.winner) {
+        state.winner = role;
+        state.phase = "finished";
+        state.status = "finished";
+        state.rewardPoints = computeMatchRewardXp(state);
+        state.lastMove = `فاز ${state.players?.[role]?.name || role} (+${state.rewardPoints} نقطة)`;
+      }
+    }
+
+    function finalizeTurnOrDeadlock(state, role, msg) {
+      checkWinCondition(state, role);
+      if (state.winner) return;
+      const rem = state.remainingDice || [];
+      if (rem.length === 0 || !hasAnyLegalMove(state, role, rem)) {
+        state.remainingDice = [];
+        state.doubleTotal = 0;
+        state.phase = "roll";
+        state.turn = enemyOf(role);
+        state.turnStartedAt = Date.now();
+        state.lastMove = rem.length === 0 ? msg : `${msg} — لا توجد حركة متاحة، تحول الدور للخصم`;
+        return;
+      }
+      state.lastMove = msg;
+    }
+
+    function updateTimerUI(state) {
+      const ring = document.getElementById("timerRing");
+      const text = document.getElementById("timerText");
+      const active = state && !state.winner && state.players?.p1 && state.players?.p2 &&
+        (state.phase === "roll" || state.phase === "move") && state.turnStartedAt;
+      if (!active) {
+        text.textContent = String(TURN_SECONDS);
+        ring.style.strokeDashoffset = "0";
+        ring.style.stroke = "#64748b";
+        return;
+      }
+      const elapsed = (Date.now() - state.turnStartedAt) / 1000;
+      const left = Math.max(0, Math.ceil(TURN_SECONDS - elapsed));
+      const ratio = Math.max(0, Math.min(1, (TURN_SECONDS - elapsed) / TURN_SECONDS));
+      text.textContent = String(left);
+      ring.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - ratio));
+      ring.style.stroke = left <= 5 ? "#ef4444" : left <= 10 ? "#f59e0b" : "#22c55e";
+      if (left === 0 && state.turn === myRole) handleTurnTimeout();
+    }
+
+    async function handleTurnTimeout() {
+      if (!roomId || !myRole || !currentState || currentState.winner) return;
+      await runTransaction(ref(db, `rooms/${roomId}`), (state) => {
+        if (!state || state.winner || state.turn !== myRole) return state;
+        if (!state.turnStartedAt || (Date.now() - state.turnStartedAt) < TURN_SECONDS * 1000) return state;
+
+        const missed = { ...(state.missedTurns || { p1: 0, p2: 0 }) };
+        missed[myRole] = (missed[myRole] || 0) + 1;
+        state.missedTurns = missed;
+
+        if (missed[myRole] >= MAX_MISSED_TURNS) {
+          const winnerRole = enemyOf(myRole);
+          state.winner = winnerRole;
+          state.forfeit = true;
+          state.rewardPoints = TIMEOUT_FORFEIT_POINTS;
+          state.phase = "finished";
+          state.status = "finished";
+          state.lastMove = `استبعاد ${state.players?.[myRole]?.name || myRole} بعد ${MAX_MISSED_TURNS} أدوار متتالية — +${TIMEOUT_FORFEIT_POINTS} نقطة للخصم`;
+
+          return state;
+        }
+
+        if (state.phase === "roll") {
+          const d1 = Math.floor(Math.random() * 6) + 1;
+          const d2 = Math.floor(Math.random() * 6) + 1;
+          const isDouble = d1 === d2;
+          const rollPoints = isDouble ? d1 * 4 : d1 + d2;
+          state.dice = [d1, d2]; state.lastDice = [d1, d2];
+          state.rollSeq = (state.rollSeq || 0) + 1;
+          state.doubleTotal = isDouble ? d1 * 4 : 0;
+          state.remainingDice = isDouble ? [d1, d1, d1, d1] : [d1, d2];
+          state.turnsCount = { ...(state.turnsCount || { p1: 0, p2: 0 }), [myRole]: (state.turnsCount?.[myRole] || 0) + 1 };
+          state.scores = { ...(state.scores || { p1: 0, p2: 0 }), [myRole]: (state.scores?.[myRole] || 0) + rollPoints };
+        }
+        applyAutoMovesByDice(state, myRole);
+        finalizeTurnOrDeadlock(state, myRole, `انتهى وقت ${state.players?.[myRole]?.name || myRole} — حركة تلقائية (${missed[myRole]}/${MAX_MISSED_TURNS})`);
+        return state;
+      });
+    }
+
+    function renderHalfRow(containerId, points, isTop, state) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = "";
+      const p1List = state.pieces?.p1 || [];
+      const p2List = state.pieces?.p2 || [];
+      const selectedStep = myRole ? (state.selectedStep?.[myRole] || 1) : 1;
+      const selectedPoint = myRole ? stepToPoint(myRole, selectedStep) : null;
+      const targets = getTargetsForStep(state, myRole, selectedStep);
+
+      points.forEach((ptId, idx) => {
+        const c1 = p1List.filter((s) => stepToPoint("p1", s) === ptId).length;
+        const c2 = p2List.filter((s) => stepToPoint("p2", s) === ptId).length;
+        const isTarget = targets.has(ptId);
+        const div = document.createElement("div");
+        div.className = "pt " + (isTop ? "top" : "bot") + (idx % 2 === 1 ? " alt" : "") +
+          (selectedPoint === ptId ? " selected" : "") +
+          (state.lastMovedPoint === ptId ? " just-moved" : "") +
+          (isTarget ? " target" : "");
+        div.innerHTML = `<span class="pt-num">${ptId}</span>`;
+        const stack = document.createElement("div");
+        stack.className = "stack";
+        const drawStack = (count, cls) => {
+          const show = Math.min(count, 6);
+          for (let k = 0; k < show; k++) {
+            const ch = document.createElement("div");
+            ch.className = `checker ${cls}`;
+            if (k === show - 1 && count > 1) ch.textContent = count;
+            stack.appendChild(ch);
+          }
+        };
+        if (c1) drawStack(c1, "w");
+        if (c2) drawStack(c2, "b");
+        div.appendChild(stack);
+        div.onclick = () => handlePointClick(ptId);
+        el.appendChild(div);
+      });
+    }
+
+    function renderBoard(state) {
+      const dice = state.dice || state.lastDice || [1, 1];
+      const rem = state.remainingDice || [];
+      const openRolls = state.openingRolls || { p1: null, p2: null };
+
+      const show1 = state.phase === "opening_roll" ? (openRolls.p1 ?? state.lastDice?.[0] ?? 1) : (dice[0] || 1);
+      const show2 = state.phase === "opening_roll" ? (openRolls.p2 ?? state.lastDice?.[1] ?? 1) : (dice[1] || 1);
+
+      const seq = Number(state.rollSeq || 0);
+      if (seq > lastSeenRollSeq) {
+        lastSeenRollSeq = seq;
+        playDiceMotion(show1, show2);
+      } else {
+        renderDieOrb(document.getElementById("d1"), show1);
+        renderDieOrb(document.getElementById("d2"), show2);
+      }
+
+      if (state.phase === "opening_roll") {
+        document.getElementById("remDiceText").textContent = `قرعة (${state.openingRound || 1}): ${openRolls.p1 ?? "-"} / ${openRolls.p2 ?? "-"}`;
+      } else {
+        const isDouble = dice[0] > 0 && dice[0] === dice[1];
+        const sumHint = rem.length === 2 && !isDouble ? ` | مجموع: ${rem[0] + rem[1]}` : "";
+        document.getElementById("remDiceText").textContent = isDouble
+          ? `دبل ${dice[0]}×4 = ${state.doubleTotal || dice[0] * 4}`
+          : `المتبقي: [${rem.join(", ")}]${sumHint}`;
+      }
+
+      const p1 = state.players?.p1;
+      const p2 = state.players?.p2;
+      document.getElementById("p1Name").textContent = p1?.name || "بانتظار لاعب";
+      document.getElementById("p2Name").textContent = p2?.name || "بانتظار لاعب";
+      document.getElementById("p1Title").textContent = p1 ? titleFromXp(p1.xp || 0) : "";
+      document.getElementById("p2Title").textContent = p2 ? titleFromXp(p2.xp || 0) : "";
+      renderAvatarEl("p1Avatar", p1, "أ");
+      renderAvatarEl("p2Avatar", p2, "ب");
+      document.getElementById("p1Score").textContent = state.scores?.p1 || 0;
+      document.getElementById("p2Score").textContent = state.scores?.p2 || 0;
+      document.getElementById("p1Level").textContent = p1 ? levelFromXp(p1.xp || 0) : 1;
+      document.getElementById("p2Level").textContent = p2 ? levelFromXp(p2.xp || 0) : 1;
+
+      renderHalfRow("topLeft", TOP_LEFT, true, state);
+      renderHalfRow("topRight", TOP_RIGHT, true, state);
+      renderHalfRow("botLeft", BOT_LEFT, false, state);
+      renderHalfRow("botRight", BOT_RIGHT, false, state);
+
+      const banner = document.getElementById("openingBanner");
+      const rollBtn = document.getElementById("rollBtn");
+      const endBar = document.getElementById("endMatchBar");
+      const bothReady = Boolean(p1 && p2);
+
+      if (state.winner) {
+        const winnerName = state.players?.[state.winner]?.name || state.winner;
+        banner.textContent = `🏆 الفائز: ${winnerName}`;
+        document.getElementById("endMatchText").textContent = `انتهى الجيم — الفائز: ${winnerName}`;
+        endBar.classList.remove("hidden");
+        rollBtn.disabled = true;
+        rollBtn.textContent = "انتهى الجيم";
+      } else {
+        endBar.classList.add("hidden");
+        if (!bothReady) {
+          banner.textContent = `غرفة ${roomId} — في انتظار انضمام اللاعب الثاني`;
+          rollBtn.disabled = true;
+          rollBtn.textContent = "بانتظار الخصم";
+        } else if (state.phase === "opening_roll") {
+          const tieNote = state.openingTieText ? ` — ${state.openingTieText}` : "";
+          banner.textContent = `🎲 قرعة البداية (جولة ${state.openingRound || 1}): ${p1.name} (${openRolls.p1 ?? "..."}) × ${p2.name} (${openRolls.p2 ?? "..."})${tieNote}`;
+          const alreadyRolled = myRole && openRolls[myRole] !== null && openRolls[myRole] !== undefined;
+          rollBtn.disabled = !myRole || alreadyRolled;
+          rollBtn.textContent = alreadyRolled ? "بانتظار رمية الخصم" : "رمي زهر القرعة";
+        } else {
+          const activeName = state.players?.[state.turn]?.name || state.turn;
+          banner.textContent = `غرفة ${roomId} — الدور الآن على: ${activeName}`;
+          rollBtn.disabled = !(myRole && state.turn === myRole && state.phase === "roll");
+          rollBtn.textContent = "رمي الزهر";
+        }
+      }
+
+      const turnKey = `${state.phase}:${state.turn}:${state.turnsCount?.p1 || 0}:${state.turnsCount?.p2 || 0}`;
+      if (bothReady && !state.winner && state.turn === myRole && state.phase !== "opening_roll" && turnKey !== lastNotifiedTurnKey) {
+        lastNotifiedTurnKey = turnKey;
+        playTurnAlertSound();
+      }
+
+      updateTimerUI(state);
+      document.getElementById("log").textContent = state.lastMove || "";
+      if (state.reaction) showReactionBubble(state.reaction);
+      if (state.winner) awardWinIfNeeded(state);
+    }
+
+    window.handleRollClick = async function() {
+      ensureAudio();
+      if (!roomId || !myRole || !currentState) return;
+      if (!currentState.players?.p1 || !currentState.players?.p2) return;
+      if (currentState.phase === "opening_roll") await rollOpeningDice();
+      else await rollDice();
+    };
+
+    async function rollOpeningDice() {
+      await runTransaction(ref(db, `rooms/${roomId}`), (state) => {
+        if (!state || state.winner || state.phase !== "opening_roll") return state;
+        if (!state.players?.p1 || !state.players?.p2) return state;
+        const rolls = { ...(state.openingRolls || { p1: null, p2: null }) };
+        if (rolls[myRole] !== null && rolls[myRole] !== undefined) return state;
+        rolls[myRole] = Math.floor(Math.random() * 6) + 1;
+        state.openingRolls = rolls;
+        state.lastDice = [rolls.p1 || 1, rolls.p2 || 1];
+        state.rollSeq = (state.rollSeq || 0) + 1;
+
+        if (rolls.p1 !== null && rolls.p2 !== null) {
+          if (rolls.p1 === rolls.p2) {
+            state.openingTieText = `تعادل (${rolls.p1} - ${rolls.p2})، تُعاد القرعة`;
+            state.openingRound = (state.openingRound || 1) + 1;
+            state.openingRolls = { p1: null, p2: null };
+            state.lastMove = `تعادل في القرعة (${rolls.p1} - ${rolls.p2}) — ارموا من جديد`;
+          } else {
+            const starter = rolls.p1 > rolls.p2 ? "p1" : "p2";
+            state.openingTieText = "";
+            state.turn = starter;
+            state.phase = "roll";
+            state.status = "playing";
+            state.turnStartedAt = Date.now();
+            state.dice = [rolls.p1, rolls.p2];
+            state.lastMove = `كسب القرعة ${state.players[starter].name} وبدأ اللعب`;
+          }
+        }
+        return state;
+      });
+    }
+
+    window.handlePointClick = async function(pointId) {
+      ensureAudio();
+      if (!roomId || !myRole || !currentState || currentState.winner) return;
+      const selectedStep = currentState.selectedStep?.[myRole] || 1;
+      const targets = getTargetsForStep(currentState, myRole, selectedStep);
+      if (targets.has(pointId) && currentState.turn === myRole && currentState.phase === "move") {
+        const rem = currentState.remainingDice || [];
+        const isDouble = currentState.dice?.[0] > 0 && currentState.dice?.[0] === currentState.dice?.[1];
+        if (rem.length === 2 && !isDouble) {
+          const sum = rem[0] + rem[1];
+          const sumChk = validateMove(currentState, myRole, selectedStep, sum);
+          if (sumChk.ok && sumChk.targetPoint === pointId) {
+            await moveWithSum();
+            return;
+          }
+        }
+        const dieIdx = rem.findIndex((val) => {
+          const chk = validateMove(currentState, myRole, selectedStep, val);
+          return chk.ok && chk.targetPoint === pointId;
+        });
+        if (dieIdx !== -1) {
+          await moveWithDie(dieIdx);
+          return;
+        }
+      }
+      const foundStep = (currentState.pieces?.[myRole] || []).find((s) => stepToPoint(myRole, s) === pointId);
+      if (!foundStep) return;
+      await set(ref(db, `rooms/${roomId}/selectedStep/${myRole}`), foundStep);
+    };
+
+    async function rollDice() {
+      await runTransaction(ref(db, `rooms/${roomId}`), (state) => {
+        if (!state || state.winner || state.turn !== myRole || state.phase !== "roll") return state;
+        const d1 = Math.floor(Math.random() * 6) + 1;
+        const d2 = Math.floor(Math.random() * 6) + 1;
+        const isDouble = d1 === d2;
+        const rollPoints = isDouble ? d1 * 4 : d1 + d2;
+        state.dice = [d1, d2]; state.lastDice = [d1, d2];
+        state.rollSeq = (state.rollSeq || 0) + 1;
+        state.doubleTotal = isDouble ? d1 * 4 : 0;
+        state.remainingDice = isDouble ? [d1, d1, d1, d1] : [d1, d2];
+        state.missedTurns = { ...(state.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
+        state.turnsCount = { ...(state.turnsCount || { p1: 0, p2: 0 }), [myRole]: (state.turnsCount?.[myRole] || 0) + 1 };
+        state.scores = { ...(state.scores || { p1: 0, p2: 0 }), [myRole]: (state.scores?.[myRole] || 0) + rollPoints };
+        state.phase = "move";
+        finalizeTurnOrDeadlock(state, myRole, `${state.players?.[myRole]?.name || myRole} رمى (${d1}, ${d2})`);
+        return state;
+      });
+    }
+
+    async function applyMove(consumeFn) {
+      if (!roomId || !myRole) return;
+      let reasonMsg = "";
+      await runTransaction(ref(db, `rooms/${roomId}`), (state) => {
+        if (!state || state.winner || state.turn !== myRole || state.phase !== "move") return state;
+        const rem = Array.isArray(state.remainingDice) ? [...state.remainingDice] : [];
+        const fromStep = state.selectedStep?.[myRole] ?? 1;
+        const plan = consumeFn(state, rem, fromStep);
+        if (!plan.ok) { reasonMsg = plan.reason; return state; }
+        const list = [...(state.pieces?.[myRole] || initialPieces()[myRole])];
+        list[plan.idx] = plan.targetStep;
+        state.pieces = { ...(state.pieces || initialPieces()), [myRole]: list };
+        state.remainingDice = plan.nextRem;
+        state.lastMovedPoint = plan.targetPoint;
+        state.missedTurns = { ...(state.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
+        if (plan.targetStep >= 13) state.leadUnlocked = { ...(state.leadUnlocked || {}), [myRole]: true };
+        if (plan.nextRem.length === 0 || !list.includes(fromStep)) state.selectedStep = { ...(state.selectedStep || {}), [myRole]: plan.targetStep };
+        finalizeTurnOrDeadlock(state, myRole, `${state.players?.[myRole]?.name || myRole} → ${plan.targetPoint}`);
+        return state;
+      });
+      if (reasonMsg) document.getElementById("log").textContent = reasonMsg;
+    }
+
+    window.moveWithDie = (i) => applyMove((state, rem, fromStep) => {
+      const val = rem[i];
+      const chk = validateMove(state, myRole, fromStep, val);
+      return chk.ok ? { ok: true, ...chk, nextRem: rem.filter((_, idx) => idx !== i) } : chk;
+    });
+
+    window.moveWithSum = () => applyMove((state, rem, fromStep) => {
+      const sum = rem[0] + rem[1];
+      const chk = validateMove(state, myRole, fromStep, sum);
+      return chk.ok ? { ok: true, ...chk, nextRem: rem.slice(2) } : chk;
+    });
+
+    window.startFreshMatch = async function() {
+      if (!roomId) return;
+      winAwardedForMatch = false;
+      lastSeenRollSeq = 0;
+      lastNotifiedTurnKey = "";
+      const fresh = createInitialState(currentState?.players?.p1 && currentState?.players?.p2 ? "playing" : "waiting");
+      if (currentState?.players) fresh.players = currentState.players;
+      await set(ref(db, `rooms/${roomId}`), fresh);
+    };
+
+    setInterval(() => { if (currentState) updateTimerUI(currentState); }, 250);
+    buildSocialBar();
+    watchLeaderboard();
+  </script>
+</body>
+</html>
