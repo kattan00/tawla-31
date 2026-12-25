@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تجربة طاولة 31 أونلاين</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background:#0f172a; color:#f8fafc; margin:0; padding:16px; }
+    .box { max-width:680px; margin:auto; background:#1e293b; border-radius:14px; padding:16px; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+    input, button { padding:10px 12px; border-radius:8px; border:0; font-size:15px; }
+    input { flex:1; min-width:140px; background:#0f172a; color:#fff; border:1px solid #475569; }
+    button { cursor:pointer; font-weight:700; background:#22c55e; color:#052e16; }
+    button.sec { background:#38bdf8; color:#082f49; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .board { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin:14px 0; }
+    .cell { background:#0f172a; border:1px solid #334155; border-radius:8px; min-height:64px; padding:6px; font-size:12px; }
+    .tok { display:inline-block; padding:2px 6px; border-radius:999px; font-weight:700; margin-top:4px; }
+    .p1 { background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; }
+    .p2 { background:#09090b; color:#f8fafc; border:1px solid #64748b; }
+    .status { background:#0f172a; padding:10px; border-radius:8px; margin-bottom:10px; font-size:14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>🎲 تجربة طاولة 31 المصرية (أونلاين)</h2>
+
+    <div class="row">
+      <input id="roomInput" placeholder="كود الغرفة (مثال: 31EG)" />
+      <button class="sec" onclick="joinRoom('p1')">دخول لاعب 1</button>
+      <button class="sec" onclick="joinRoom('p2')">دخول لاعب 2</button>
+    </div>
+
+    <div id="status" class="status">غير متصل بأي غرفة.</div>
+
+    <div class="row">
+      <button id="rollBtn" onclick="rollDice()" disabled>رمي الزهر</button>
+      <button id="moveBtn" onclick="movePiece()" disabled>تحريك خطوة</button>
+      <button onclick="resetRoom()" style="background:#e2e8f0;color:#0f172a;">إعادة ضبط</button>
+    </div>
+
+    <div id="board" class="board"></div>
+    <div id="log" style="font-size:13px;color:#cbd5e1;"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get, onValue, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBZdVDD00Bnzl_c5jlNQ6RAcjpjO-tRbkc",
+      authDomain: "tawla31-330a3.firebaseapp.com",
+      databaseURL: "https://tawla31-330a3-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tawla31-330a3",
+      storageBucket: "tawla31-330a3.firebasestorage.app",
+      messagingSenderId: "83566921074",
+      appId: "1:83566921074:web:c29be50e512a89b20749eb"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let roomId = "";
+    let myRole = "";
+    let currentState = null;
+
+    const TOTAL_CELLS = 24;
+
+    const initialPieces = () => ({
+      p1: Array(15).fill(1),
+      p2: Array(15).fill(1)
+    });
+
+    function renderBoard(state) {
+      const board = document.getElementById("board");
+      board.innerHTML = "";
+      const p1List = state.pieces?.p1 || [];
+      const p2List = state.pieces?.p2 || [];
+
+      for (let i = 1; i <= TOTAL_CELLS; i++) {
+        const c1 = p1List.filter((pos) => pos === i).length;
+        const c2 = p2List.filter((pos) => pos === i).length;
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.innerHTML = `<div>خانة ${i}</div>`;
+        if (c1) cell.innerHTML += `<span class="tok p1">أبيض ×${c1}</span>`;
+        if (c2) cell.innerHTML += `<span class="tok p2">أسود ×${c2}</span>`;
+        board.appendChild(cell);
+      }
+
+      const isMyTurn = myRole && state.turn === myRole;
+      document.getElementById("rollBtn").disabled = !(isMyTurn && state.phase === "roll");
+      document.getElementById("moveBtn").disabled = !(isMyTurn && state.phase === "move");
+
+      document.getElementById("status").textContent =
+        `الغرفة: ${roomId || "-"} | دورك: ${myRole || "-"} | الدور الحالي: ${state.turn} | المرحلة: ${state.phase} | الزهر: [${(state.dice || [0,0]).join(", ")}]`;
+      document.getElementById("log").textContent = `آخر حركة: ${state.lastMove || "لا يوجد"}`;
+    }
+
+    window.joinRoom = async function(role) {
+      roomId = (document.getElementById("roomInput").value || "31EG").trim().toUpperCase();
+      myRole = role;
+      const roomRef = ref(db, `rooms/${roomId}`);
+      const snap = await get(roomRef);
+
+      if (!snap.exists()) {
+        await set(roomRef, {
+          turn: "p1",
+          phase: "roll",
+          dice: [0, 0],
+          pieces: initialPieces(),
+          lastMove: "تم إنشاء الغرفة: 15 حجر أبيض و15 أسود في الخانة 1"
+        });
+      }
+
+      onValue(roomRef, (s) => {
+        if (!s.exists()) return;
+        currentState = s.val();
+        renderBoard(currentState);
+      });
+    };
+
+    window.rollDice = async function() {
+      if (!roomId || !myRole) return;
+      const roomRef = ref(db, `rooms/${roomId}`);
+      await runTransaction(roomRef, (state) => {
+        if (!state || state.turn !== myRole || state.phase !== "roll") return state;
+        const d1 = Math.floor(Math.random() * 6) + 1;
+        const d2 = Math.floor(Math.random() * 6) + 1;
+        state.dice = [d1, d2];
+        state.phase = "move";
+        state.lastMove = `${myRole} رمى الزهر (${d1}, ${d2})`;
+        return state;
+      });
+    };
+
+    window.movePiece = async function() {
+      if (!roomId || !myRole) return;
+      const roomRef = ref(db, `rooms/${roomId}`);
+      await runTransaction(roomRef, (state) => {
+        if (!state || state.turn !== myRole || state.phase !== "move") return state;
+        const list = Array.isArray(state.pieces?.[myRole]) ? [...state.pieces[myRole]] : Array(15).fill(1);
+        const steps = (state.dice?.[0] || 1) + (state.dice?.[1] || 0);
+        // يحرك أول حجر لم يصل للنهاية
+        const idx = list.findIndex((pos) => pos < TOTAL_CELLS);
+        if (idx !== -1) {
+          list[idx] = Math.min(TOTAL_CELLS, (list[idx] || 1) + steps);
+        }
+        state.pieces = { ...(state.pieces || initialPieces()), [myRole]: list };
+        state.phase = "roll";
+        state.lastMove = `${myRole} حرك حجراً إلى الخانة ${idx !== -1 ? list[idx] : TOTAL_CELLS}`;
+        state.turn = myRole === "p1" ? "p2" : "p1";
+        return state;
+      });
+    };
+
+    window.resetRoom = async function() {
+      if (!roomId) return;
+      await set(ref(db, `rooms/${roomId}`), {
+        turn: "p1",
+        phase: "roll",
+        dice: [0, 0],
+        pieces: initialPieces(),
+        lastMove: "إعادة ضبط المباراة (15 حجر لكل لاعب)"
+      });
+    };
+  </script>
+</body>
+</html>
