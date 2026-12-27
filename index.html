@@ -857,6 +857,7 @@
         document.getElementById("chatBox")?.classList.remove("hidden");
         initQuickChat();
         watchRoomChat(targetRoomId);
+        watchRoomLeft(targetRoomId);
         setupPresence(targetRoomId, myRole);
         if (roomUnsub) roomUnsub();
         roomUnsub = onValue(ref(db, `rooms/${targetRoomId}`), (snap) => {
@@ -968,6 +969,33 @@
       await set(ref(db, `rooms/${roomId}/chat`), { from: myRole, sender, text, isSticker: Boolean(isSticker), ts: Date.now() }).catch(() => {});
       document.getElementById("msgPopover")?.classList.add("hidden");
       document.getElementById("stkPopover")?.classList.add("hidden");
+    }
+    let leftByUnsub = null;
+    function watchRoomLeft(rId) {
+      if (leftByUnsub) leftByUnsub();
+      leftByUnsub = onValue(ref(db, `rooms/${rId}/leftBy`), (snap) => {
+        if (!snap.exists() || !myRole) return;
+        const leaver = snap.val();
+        if (leaver && leaver !== myRole && currentState) {
+          const winRole = enemyOf(leaver);
+          const merged = {
+            ...currentState,
+            leftBy: leaver,
+            winner: winRole,
+            winReason: "forfeit",
+            noRematch: true,
+            phase: "finished",
+            status: "finished",
+            rewardPoints: FORFEIT_POINTS,
+            matchScores: {
+              ...(currentState.matchScores || { p1: 0, p2: 0 }),
+              [winRole]: Math.max(Number(currentState.matchScores?.[winRole] || 0), FORFEIT_POINTS)
+            }
+          };
+          currentState = merged;
+          render(merged);
+        }
+      });
     }
     function watchRoomChat(rId) {
       if (chatUnsub) chatUnsub();
@@ -1092,6 +1120,7 @@
       clearInterval(heartbeatTimer);
       if (roomUnsub) { roomUnsub(); roomUnsub = null; }
       if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+      if (leftByUnsub) { leftByUnsub(); leftByUnsub = null; }
       if (enemyPresenceUnsub) { enemyPresenceUnsub(); enemyPresenceUnsub = null; }
       if (roomId && myRole) {
         await set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
@@ -1203,6 +1232,7 @@
       document.getElementById("chatBox")?.classList.remove("hidden");
       initQuickChat();
       watchRoomChat(roomId);
+      watchRoomLeft(roomId);
       setupPresence(roomId, myRole);
 
       requestGameFullscreen();
@@ -2074,18 +2104,30 @@
       if (fBanner) {
         fBanner.classList.toggle("hidden", !isMatchForfeit);
         if (isMatchForfeit) {
-          const leaverName = st.leftBy ? (st.players?.[st.leftBy]?.name || "الخصم") : "الخصم";
-          const winRoleEff = st.winner || (myRole ? myRole : enemyOf(st.leftBy || "p1"));
+          const leaverRole = st.leftBy || (myRole ? enemyOf(myRole) : "p2");
+          const leaverName = st.players?.[leaverRole]?.name || "الخصم";
+          const winRoleEff = st.winner || (myRole ? myRole : enemyOf(leaverRole));
           const wName = st.players?.[winRoleEff]?.name || winRoleEff;
           const ptsAwarded = FORFEIT_POINTS;
           if (s1El && winRoleEff === "p1" && Number(st.matchScores?.p1 || 0) < ptsAwarded) s1El.textContent = String(ptsAwarded);
           if (s2El && winRoleEff === "p2" && Number(st.matchScores?.p2 || 0) < ptsAwarded) s2El.textContent = String(ptsAwarded);
           if (myRole && winRoleEff === myRole && !st.winner) {
             awardWinnerIfNeeded({ ...st, winner: myRole, winReason: "forfeit", rewardPoints: ptsAwarded });
+            if (roomId) {
+              update(ref(db, `rooms/${roomId}`), {
+                winner: myRole,
+                winReason: "forfeit",
+                noRematch: true,
+                phase: "finished",
+                status: "finished",
+                rewardPoints: ptsAwarded,
+                [`matchScores/${myRole}`]: Math.max(Number(st.matchScores?.[myRole] || 0), ptsAwarded)
+              }).catch(() => {});
+            }
           }
           if (fTitle) {
             fTitle.textContent = leftByEnemy
-              ? `انتهى الجيم — ${leaverName} خرج، وفوزك أنت (+${ptsAwarded} نقطة)`
+              ? `انتهى الجيم — ${leaverName} انسحب، وفوزك أنت (+${ptsAwarded} نقطة)`
               : `انتهى الجيم — فوز ${wName} (+${ptsAwarded} نقطة)`;
           }
           if (fSub) {
@@ -2240,34 +2282,32 @@
       clearInterval(heartbeatTimer);
       if (roomUnsub) { roomUnsub(); roomUnsub = null; }
       if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+      if (leftByUnsub) { leftByUnsub(); leftByUnsub = null; }
       if (enemyPresenceUnsub) { enemyPresenceUnsub(); enemyPresenceUnsub = null; }
       if (roomId && myRole) {
         const leaverName = currentState?.players?.[myRole]?.name || myRole;
         const enemyRole = enemyOf(myRole);
         await set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
-        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-          if (!st) return st;
-          st.leftBy = myRole;
-          st.leftReason = "new_match";
-          st.noRematch = true;
-          st.rematch = { status: "disabled", requester: null, responder: null };
-          if (!st.winner && st.players?.p1 && st.players?.p2) {
-            const scores = {
-              p1: Number(st.matchScores?.p1 || 0),
-              p2: Number(st.matchScores?.p2 || 0)
-            };
-            scores[enemyRole] = FORFEIT_POINTS;
-            st.matchScores = scores;
-            st.pieces = initialPieces();
-            st.remainingDice = [];
-            st.winner = enemyRole;
-            st.winReason = "forfeit";
-            st.rewardPoints = FORFEIT_POINTS;
-            st.phase = "finished";
-            st.status = "finished";
-          }
-          st.lastMove = `خرج ${leaverName} بالضغط على (جيم جديد)`;
-          return st;
+        const prevScores = currentState?.matchScores || { p1: 0, p2: 0 };
+        const nextScores = {
+          p1: enemyRole === "p1" ? Math.max(Number(prevScores.p1 || 0), FORFEIT_POINTS) : Number(prevScores.p1 || 0),
+          p2: enemyRole === "p2" ? Math.max(Number(prevScores.p2 || 0), FORFEIT_POINTS) : Number(prevScores.p2 || 0)
+        };
+        await update(ref(db, `rooms/${roomId}`), {
+          leftBy: myRole,
+          leftReason: "new_match",
+          leftAt: Date.now(),
+          noRematch: true,
+          rematch: { status: "disabled", requester: null, responder: null },
+          winner: enemyRole,
+          winReason: "forfeit",
+          rewardPoints: FORFEIT_POINTS,
+          phase: "finished",
+          status: "finished",
+          remainingDice: [],
+          pieces: initialPieces(),
+          matchScores: nextScores,
+          lastMove: `انسحب ${leaverName} بالضغط على (جيم جديد)`
         }).catch(() => {});
       }
       try {
