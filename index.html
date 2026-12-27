@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>طاولة 31 المصرية — أونلاين</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 14px;
+    }
+    .box {
+      max-width: 680px;
+      margin: auto;
+      background: #1e293b;
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 14px 36px rgba(0,0,0,.45);
+    }
+    h2 { margin: 0; font-size: 20px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+    input, button {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 0;
+      font-size: 13.5px;
+    }
+    input {
+      flex: 1;
+      min-width: 150px;
+      background: #0f172a;
+      color: #fff;
+      border: 1px solid #475569;
+    }
+    button { cursor: pointer; font-weight: 700; background: #22c55e; color: #052e16; }
+    button.sec { background: #38bdf8; color: #082f49; }
+    button.fb { background: #1877f2; color: #ffffff; }
+    button.chip { background: #334155; color: #f8fafc; font-size: 12px; padding: 6px 10px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .hidden { display: none !important; }
+
+    .players-bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+    .p-card {
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .p-card.active-turn { border-color: #22c55e; box-shadow: 0 0 0 1px rgba(34,197,94,.35); }
+    .meta-line { color: #cbd5e1; font-size: 12px; margin-top: 2px; font-weight: 700; }
+
+    .status-strip {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      background: #0f172a;
+      border: 2px solid #f59e0b;
+      color: #fef3c7;
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      font-size: 13.5px;
+      font-weight: 800;
+    }
+    .status-strip.my-turn { border-color: #22c55e; background: #052e16; color: #dcfce7; }
+
+    .timer-wrap { position: relative; width: 46px; height: 46px; display: grid; place-items: center; }
+    .timer-wrap svg { transform: rotate(-90deg); width: 46px; height: 46px; }
+    .timer-ring-bg { fill: none; stroke: #334155; stroke-width: 4; }
+    .timer-ring-fg { fill: none; stroke: #22c55e; stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+    .timer-text { position: absolute; font-size: 12px; font-weight: 900; }
+
+    .action-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .pip-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; font-weight: 800; }
+    .pip-badge { padding: 4px 8px; border-radius: 7px; background: #1e293b; border: 1px solid #475569; }
+    .pip-ahead { color: #4ade80; border-color: #22c55e; }
+    .pip-behind { color: #fbbf24; border-color: #f59e0b; }
+
+    .board-frame {
+      background: linear-gradient(160deg, #6e3f1e, #43220d);
+      padding: 11px; border-radius: 14px; border: 3px solid #8b5a2b;
+    }
+    .board-inner {
+      direction: ltr; position: relative; display: grid;
+      grid-template-columns: 1fr 22px 1fr; background: #c79356;
+      border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden; height: 540px;
+    }
+    .bar { background: linear-gradient(90deg, #4b2810, #6d3d1b, #4b2810); border-inline: 2px solid #331909; }
+    .half { display: grid; grid-template-rows: 1fr 1fr; }
+    .half-row { display: grid; grid-template-columns: repeat(6, 1fr); height: 100%; }
+
+    .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; }
+    .pt.top { justify-content: flex-start; }
+    .pt.bot { justify-content: flex-end; }
+    .pt::before {
+      content: ""; position: absolute; inset: 0 1px; z-index: 0;
+      clip-path: polygon(50% 92%, 0 0, 100% 0);
+      background: linear-gradient(180deg, #5d2c16, #38180a);
+    }
+    .pt.alt::before { background: linear-gradient(180deg, #edd093, #c99c58); }
+    .pt.bot::before { clip-path: polygon(50% 8%, 0 100%, 100% 100%); }
+    .pt.selected::before { filter: brightness(1.12); box-shadow: inset 0 0 0 2px #38bdf8; }
+    .pt.selected { z-index: 3; }
+    .pt.target::before {
+      background: linear-gradient(180deg, rgba(34,197,94,.42), rgba(22,163,74,.24)) !important;
+      box-shadow: inset 0 0 12px rgba(34,197,94,.45);
+    }
+    .pt.target { z-index: 2; }
+    .pt-num { position: relative; z-index: 2; font-size: 9px; font-weight: 800; color: #fef3c7; }
+    .pt.alt .pt-num { color: #3a1d0c; }
+
+    .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; margin-top: 2px; }
+    .pt.bot .stack { flex-direction: column-reverse; margin-top: 0; margin-bottom: 2px; }
+
+    .checker {
+      width: 30px; height: 30px; border-radius: 50%;
+      display: grid; place-items: center; font-size: 11px; font-weight: 900;
+      box-shadow: 0 4px 7px rgba(0,0,0,.55), inset 0 2px 3px rgba(255,255,255,.35), inset 0 -3px 5px rgba(0,0,0,.28);
+      position: relative;
+    }
+    .checker::after {
+      content: ""; position: absolute; inset: 4px; border-radius: 50%;
+      border: 1.5px solid rgba(0,0,0,.18); pointer-events: none;
+    }
+    .pt.top .checker { margin-top: -13px; }
+    .pt.top .checker:first-child { margin-top: 0; }
+    .pt.bot .checker { margin-top: 0; margin-bottom: -13px; }
+    .pt.bot .checker:last-child { margin-bottom: 0; }
+
+    .checker.w {
+      background: radial-gradient(circle at 32% 28%, #fffef9 0%, #f5ebd6 58%, #d6c39c 100%);
+      color: #2c1b0b; border: 2px solid #9c7c4e;
+    }
+    .checker.w::after { border-color: rgba(140,108,62,.35); }
+    .checker.b {
+      background: radial-gradient(circle at 32% 28%, #52525b 0%, #27272a 55%, #09090b 100%);
+      color: #f8fafc; border: 2px solid #52525b;
+    }
+    .checker.b::after { border-color: rgba(255,255,255,.16); }
+
+    .dice-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: flex-end; padding-right: 12%; z-index: 6; }
+    .dice-group { display: flex; gap: 10px; background: rgba(15, 23, 42, .35); padding: 8px 12px; border-radius: 999px; }
+    .die-orb {
+      width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 2px solid #334155;
+      display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 7px; place-items: center;
+    }
+    .die-orb.tumble { animation: diceTumble 550ms ease; }
+    @keyframes diceTumble {
+      0% { transform: translate(18px, -16px) rotate(0deg) scale(1.15); }
+      50% { transform: translate(-8px, 10px) rotate(240deg) scale(1.06); }
+      100% { transform: translate(0, 0) rotate(360deg) scale(1); }
+    }
+    .pip { width: 6px; height: 6px; border-radius: 50%; background: #0f172a; opacity: 0; }
+    .pip.on { opacity: 1; }
+
+    .chat-bar { margin-top: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 9px 10px; }
+    .chat-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .chat-chip { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; }
+    .chat-chip:hover { border-color: #38bdf8; color: #38bdf8; }
+    .chat-toast { margin-top: 8px; background: #1e293b; border-right: 4px solid #38bdf8; border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 800; color: #e0f2fe; }
+    .sticker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .sticker-btn { background: #1e293b; border: 1px solid #475569; border-radius: 10px; padding: 4px 9px; font-size: 18px; line-height: 1.1; }
+    .sticker-btn:hover { border-color: #fbbf24; transform: scale(1.08); }
+
+    .panel { margin-top: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; }
+    .panel-title { font-size: 12.5px; font-weight: 800; color: #38bdf8; margin-bottom: 6px; }
+    .lb-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 4px 0; border-bottom: 1px solid #1e293b; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+      <h2>🎲 طاولة 31</h2>
+      <div class="row" style="margin:0;">
+        <button id="soundBtn" class="chip" onclick="toggleSound()">🔊 الصوت</button>
+        <button id="inviteBtn" class="chip hidden" onclick="copyInvite()">🔗 دعوة صديق</button>
+        <button id="newMatchBtn" class="chip hidden" onclick="startFreshMatch()">جيم جديد</button>
+      </div>
+    <div id="inviteLinkBox" class="row hidden" style="background:#0f172a;padding:8px;border-radius:8px;border:1px solid #38bdf8;">
+      <input id="inviteLinkInput" readonly style="font-size:12px;padding:6px 8px;" />
+      <button class="chip" onclick="document.getElementById('inviteLinkBox').classList.add('hidden')">إغلاق</button>
+    </div>
+    </div>
+
+    <div id="lobbyPanel" class="row">
+      <input id="playerNameInput" placeholder="اكتب اسمك" />
+      <button class="sec" onclick="quickPlay()">دخول سريع</button>
+      <button class="fb" onclick="loginWithFacebook()">f تسجيل بالفيسبوك</button>
+    </div>
+
+    <div class="players-bar">
+      <div id="p1Card" class="p-card">
+        <strong id="p1Name">بانتظار لاعب</strong>
+        <div class="meta-line">نتيجة الجيم: <strong id="p1MatchScore" style="color:#4ade80;">0</strong> | مستوى <span id="p1Level">1</span> | نقاط <span id="p1Xp">0</span> | <span id="p1Title" style="color:#fbbf24;">لاعب</span></div>
+      </div>
+      <div style="font-size:12px;color:#f59e0b;font-weight:800;">VS</div>
+      <div id="p2Card" class="p-card">
+        <strong id="p2Name">بانتظار لاعب</strong>
+        <div class="meta-line">نتيجة الجيم: <strong id="p2MatchScore" style="color:#4ade80;">0</strong> | مستوى <span id="p2Level">1</span> | نقاط <span id="p2Xp">0</span> | <span id="p2Title" style="color:#fbbf24;">لاعب</span></div>
+      </div>
+    </div>
+
+    <div id="statusStrip" class="status-strip">
+      <div id="statusText">ادخل اللعبة لبدء القرعة</div>
+      <div class="timer-wrap">
+        <svg viewBox="0 0 46 46">
+          <circle class="timer-ring-bg" cx="23" cy="23" r="19" />
+          <circle id="timerRing" class="timer-ring-fg" cx="23" cy="23" r="19" stroke-dasharray="119.38" stroke-dashoffset="0" />
+        </svg>
+        <span id="timerText" class="timer-text">25</span>
+      </div>
+    </div>
+
+    <div id="roundBanner" class="panel hidden" style="border-color:#22c55e;margin-bottom:10px;">
+      <div id="roundBannerTitle" style="font-size:14px;font-weight:900;color:#4ade80;margin-bottom:6px;"></div>
+      <div id="roundBannerSub" style="font-size:12.5px;color:#e2e8f0;margin-bottom:8px;"></div>
+      <div class="row" style="margin:0;">
+        <button id="continueBtn" class="sec hidden" onclick="handleContinueRound()">هنكمل</button>
+        <button id="rematchBtn" class="hidden" onclick="handleRequestRematch()">إعادة</button>
+        <button id="acceptRematchBtn" class="hidden" onclick="handleRespondRematch(true)">قبول الإعادة</button>
+        <button id="declineRematchBtn" class="chip hidden" onclick="handleRespondRematch(false)">رفض</button>
+      </div>
+    </div>
+
+    <div class="action-row">
+      <div class="row" style="margin:0;">
+        <button id="rollBtn" onclick="handleRoll()" disabled>رمي القرعة</button>
+        <button id="bearOffBtn" class="sec hidden" style="padding:6px 12px;font-size:13px;" onclick="handleBearOffClick()">قش</button>
+        <span id="diceInfo" style="font-size:13px;color:#cbd5e1;">المتبقي: []</span>
+      </div>
+      <div class="pip-box">
+        <span id="p1PipBadge" class="pip-badge">أبيض متبقي: 360</span>
+        <span id="p2PipBadge" class="pip-badge">أسود متبقي: 360</span>
+        <span id="pipDiffBadge" class="pip-badge">تعادل</span>
+      </div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board-inner">
+        <div class="half">
+          <div id="topLeft" class="half-row"></div>
+          <div id="botLeft" class="half-row"></div>
+        </div>
+        <div class="bar"></div>
+        <div class="half">
+          <div id="topRight" class="half-row"></div>
+          <div id="botRight" class="half-row"></div>
+        </div>
+        <div class="dice-overlay">
+          <div class="dice-group">
+            <div id="d1" class="die-orb"></div>
+            <div id="d2" class="die-orb"></div>
+            <div id="d3" class="die-orb hidden"></div>
+            <div id="d4" class="die-orb hidden"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="chatBox" class="chat-bar hidden">
+      <div class="panel-title">💬 رسائل سريعة</div>
+      <div id="chatChips" class="chat-chips"></div>
+      <div id="stickerRow" class="sticker-row"></div>
+      <div id="chatToast" class="chat-toast hidden"></div>
+    </div>
+
+
+
+    <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
+    <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get, onValue, runTransaction, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getAuth, FacebookAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBZdVDD00Bnzl_c5jlNQ6RAcjpjO-tRbkc",
+      authDomain: "tawla31-330a3.firebaseapp.com",
+      databaseURL: "https://tawla31-330a3-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tawla31-330a3",
+      storageBucket: "tawla31-330a3.firebasestorage.app",
+      messagingSenderId: "83566921074",
+      appId: "1:83566921074:web:c29be50e512a89b20749eb"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const auth = getAuth(app);
+
+    const TURN_SECONDS = 25;
+    const MAX_MISSED_TURNS = 3;
+    const FORFEIT_POINTS = 31;
+    const RING_LEN = 2 * Math.PI * 19;
+    const BEAR_OFF_STEP = 25;
+    const HOME_START_STEP = 19;
+
+    const TOP_LEFT  = [12, 11, 10, 9, 8, 7];
+    const TOP_RIGHT = [6, 5, 4, 3, 2, 1];
+    const BOT_LEFT  = [13, 14, 15, 16, 17, 18];
+    const BOT_RIGHT = [19, 20, 21, 22, 23, 24];
+    const P1_TRACK = [1,2,3,4,5,6,7,8,9,10,11,12, 13,14,15,16,17,18,19,20,21,22,23,24];
+    const P2_TRACK = [24,23,22,21,20,19,18,17,16,15,14,13, 12,11,10,9,8,7,6,5,4,3,2,1];
+    const PIP_MAP = { 1:[4], 2:[0,8], 3:[0,4,8], 4:[0,2,6,8], 5:[0,2,4,6,8], 6:[0,2,3,5,6,8] };
+
+    const QUICK_MESSAGES = [
+      "حريف", "ما بتعرفش تلعب", "ما تخلص يا عم", "شكرا",
+      "آسف", "ولا يهك", "رحنا في داهية", "ورينا الشطارة"
+    ];
+
+    let roomId = "";
+    let myRole = "";
+    let currentState = null;
+    let lastRollSeq = 0;
+    let lastOpeningSig = "";
+    let lastTurnAlert = "";
+    let xpAwarded = false;
+    let soundOn = true;
+    let audioCtx = null;
+    let heartbeatTimer = null;
+    let localSelectedStep = null;
+    let localSelectedTurnId = -1;
+    let chatUnsub = null;
+    let roomUnsub = null;
+    let enemyPresenceUnsub = null;
+
+    const enemyOf = (r) => (r === "p1" ? "p2" : "p1");
+    const stepToPoint = (role, step) => {
+      if (Number(step) >= BEAR_OFF_STEP) return null;
+      const track = role === "p1" ? P1_TRACK : P2_TRACK;
+      const idx = Number(step) - 1;
+      return (idx >= 0 && idx < track.length) ? track[idx] : null;
+    };
+    const sanitizeKey = (n) => (n || "guest").trim().toLowerCase().replace(/[.#$[\]/]/g, "_") || "guest";
+    const levelFromXp = (xp = 0) => Math.floor(Math.max(0, Number(xp) || 0) / 100) + 1;
+    function titleFromLevel(level = 1) {
+      const lvl = Number(level) || 1;
+      if (lvl >= 20) return "زعيم الطاولة";
+      if (lvl >= 16) return "أسطورة القهوة";
+      if (lvl >= 14) return "ثعلب الطاولة";
+      if (lvl >= 12) return "أستاذ الرقعة";
+      if (lvl >= 10) return "الملك";
+      if (lvl >= 7)  return "حريف";
+      if (lvl >= 5)  return "متمكن";
+      return "لاعب";
+    }
+    const QUICK_STICKERS = ["😂", "🔥", "👏", "😎", "😱", "🫡", "🎲", "👑"];
+    const initialPieces = () => ({ p1: Array(15).fill(1), p2: Array(15).fill(1) });
+
+    function calcRemainingPip(pieces = []) {
+      return pieces.reduce((sum, s) => sum + Math.max(0, BEAR_OFF_STEP - Number(s || 1)), 0);
+    }
+    function hasReachedEnemyHome(st, role) {
+      return (st.pieces?.[role] || []).some((s) => Number(s) >= HOME_START_STEP);
+    }
+    function allInEnemyHome(st, role) {
+      const list = st.pieces?.[role] || [];
+      if (!list.length) return false;
+      return list.every((s) => {
+        const stepNum = Number(s);
+        if (stepNum >= BEAR_OFF_STEP) return true;
+        const pt = stepToPoint(role, stepNum);
+        if (!pt) return false;
+        return role === "p1" ? (pt >= 19 && pt <= 24) : (pt >= 1 && pt <= 6);
+      });
+    }
+    function isPieceAllowedByEntryRule(st, role, fromStep, targetStep) {
+      const from = Number(fromStep);
+      const to = Number(targetStep);
+      if (hasReachedEnemyHome(st, role)) return true;
+      const list = Array.isArray(st?.pieces?.[role]) ? st.pieces[role] : [];
+      const anyStarted = list.some((s) => Number(s) > 1 && Number(s) < HOME_START_STEP);
+      if (!anyStarted) return true;
+      if (from === 1) return false;
+      return Number.isFinite(to) ? to >= from : true;
+    }
+
+    function ensureAudio() {
+      if (!soundOn) return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    window.toggleSound = () => {
+      soundOn = !soundOn;
+      document.getElementById("soundBtn").textContent = soundOn ? "🔊 الصوت" : "🔇 صامت";
+    };
+    function playDiceSound() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      [0, 0.08, 0.16].forEach((d, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(210 + i * 60, t + d);
+        g.gain.setValueAtTime(0.1, t + d);
+        g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.06);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(t + d); osc.stop(t + d + 0.065);
+      });
+    }
+    function playTurnSound() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      [660, 880].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, t + i * 0.12);
+        g.gain.setValueAtTime(0.13, t + i * 0.12);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.2);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(t + i * 0.12); osc.stop(t + i * 0.12 + 0.22);
+      });
+    }
+
+    window.loginWithFacebook = async () => {
+      try {
+        const provider = new FacebookAuthProvider();
+        const res = await signInWithPopup(auth, provider);
+        document.getElementById("playerNameInput").value = res.user?.displayName || "لاعب فيسبوك";
+        await window.quickPlay();
+      } catch {
+        document.getElementById("log").textContent = "تعذر تسجيل الدخول بفيسبوك.";
+      }
+    };
+
+    function createFreshState(status = "waiting") {
+      return {
+        status, phase: "opening_roll", openingLocked: false, openingRound: 1,
+        openingRolls: { p1: null, p2: null }, openingDice: { p1: null, p2: null },
+        lastTie: null, turn: "p1", turnId: 0, turnStartedAt: 0,
+        missedTurns: { p1: 0, p2: 0 }, dice: [1, 1], lastDice: [1, 1], rollSeq: 0,
+        remainingDice: [], pieces: initialPieces(), players: { p1: null, p2: null },
+        matchScores: { p1: 0, p2: 0 }, roundNumber: 1, roundWinner: null,
+        continueVotes: { p1: false, p2: false },
+        rematch: { status: "none", requester: null, responder: null },
+        finalScoresAwarded: false,
+        winner: null, rewardPoints: 0, lastMove: ""
+      };
+    }
+
+    function getInviteCode() {
+      const p = new URLSearchParams(location.search);
+      return (p.get("invite") || p.get("room") || "").trim().toUpperCase();
+    }
+    window.copyInvite = async () => {
+      if (!roomId) {
+        document.getElementById("log").textContent = "ادخل غرفة أولاً لإنشاء رابط دعوة صديق.";
+        return;
+      }
+      let link = "";
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set("invite", roomId);
+        link = u.toString();
+      } catch {
+        link = `?invite=${encodeURIComponent(roomId)}`;
+      }
+      let copied = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(link);
+          copied = true;
+        }
+      } catch {}
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = link;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand("copy");
+          document.body.removeChild(ta);
+        } catch {}
+      }
+      const box = document.getElementById("inviteLinkBox");
+      const inp = document.getElementById("inviteLinkInput");
+      if (box && inp) { box.classList.remove("hidden"); inp.value = link; inp.focus(); inp.select(); }
+      document.getElementById("log").textContent = copied
+        ? `تم نسخ رابط دعوة صديق (${roomId}): ${link}`
+        : `انسخ رابط الدعوة (${roomId}) من الحقل الظاهر: ${link}`;
+    };
+
+    async function ensurePlayerRecord(name) {
+      const key = sanitizeKey(name);
+      const snap = await get(ref(db, `players/${key}`));
+      if (snap.exists()) return snap.val();
+      const rec = { name, xp: 0, wins: 0 };
+      await set(ref(db, `players/${key}`), rec);
+      return rec;
+    }
+
+    function initQuickChat() {
+      const wrap = document.getElementById("chatChips");
+      if (wrap) {
+        wrap.innerHTML = "";
+        QUICK_MESSAGES.forEach((msg) => {
+          const btn = document.createElement("button");
+          btn.type = "button"; btn.className = "chat-chip"; btn.textContent = msg;
+          btn.onclick = () => sendQuickMessage(msg);
+          wrap.appendChild(btn);
+        });
+      }
+      const sWrap = document.getElementById("stickerRow");
+      if (sWrap) {
+        sWrap.innerHTML = "";
+        QUICK_STICKERS.forEach((em) => {
+          const btn = document.createElement("button");
+          btn.type = "button"; btn.className = "sticker-btn"; btn.textContent = em;
+          btn.onclick = () => sendQuickMessage(em, true);
+          sWrap.appendChild(btn);
+        });
+      }
+    }
+    async function sendQuickMessage(text, isSticker = false) {
+      if (!roomId || !myRole || !currentState) return;
+      const sender = currentState.players?.[myRole]?.name || myRole;
+      await set(ref(db, `rooms/${roomId}/chat`), { from: myRole, sender, text, isSticker: Boolean(isSticker), ts: Date.now() }).catch(() => {});
+    }
+    function watchRoomChat(rId) {
+      if (chatUnsub) chatUnsub();
+      chatUnsub = onValue(ref(db, `rooms/${rId}/chat`), (snap) => {
+        const toast = document.getElementById("chatToast");
+        if (!toast) return;
+        if (!snap.exists()) { toast.classList.add("hidden"); return; }
+        const c = snap.val();
+        if (!c?.text) return;
+        const who = c.from === myRole ? "أنت" : (c.sender || "الخصم");
+        toast.innerHTML = c.isSticker ? `💬 ${who}: <span style="font-size:24px;vertical-align:middle;">${c.text}</span>` : `💬 ${who}: ${c.text}`;
+        toast.classList.remove("hidden");
+      });
+    }
+    function watchLeaderboard() {
+      onValue(ref(db, "players"), (snap) => {
+        const box = document.getElementById("leaderboard");
+        if (!box) return;
+        box.innerHTML = "";
+        if (!snap.exists()) return;
+        Object.values(snap.val())
+          .sort((a, b) => (b.xp || 0) - (a.xp || 0)).slice(0, 6)
+          .forEach((p, i) => {
+            const d = document.createElement("div");
+            d.className = "lb-row";
+            d.innerHTML = `<span>#${i + 1} <strong>${p.name}</strong></span><span>مستوى ${levelFromXp(p.xp || 0)} | نقاط ${p.xp || 0}</span>`;
+            box.appendChild(d);
+          });
+      });
+    }
+
+    async function findWaitingRoom(myName = "") {
+      const snap = await get(ref(db, "rooms"));
+      if (!snap.exists()) return null;
+      const now = Date.now();
+      const myKey = sanitizeKey(myName);
+      const found = Object.entries(snap.val()).find(([, r]) => {
+        if (!r || r.winner || r.status !== "waiting") return false;
+        const p1 = r.players?.p1, p2 = r.players?.p2;
+        const oneSlotOpen = (p1 && !p2) || (!p1 && p2);
+        if (!oneSlotOpen) return false;
+        const presentRole = p1 ? "p1" : "p2";
+        const pres = r.presence?.[presentRole];
+        if (pres && (pres.online === false || (now - (pres.ts || 0) > 20000))) return false;
+        const existingName = (p1 || p2)?.name || "";
+        if (myKey && sanitizeKey(existingName) === myKey) return false;
+        return true;
+      });
+      return found ? found[0] : null;
+    }
+
+    window.quickPlay = async () => {
+      ensureAudio();
+      const name = document.getElementById("playerNameInput").value.trim();
+      if (!name) return;
+      const meta = await ensurePlayerRecord(name);
+      const profile = { name, xp: meta.xp || 0 };
+      // Clean any previous room listener/presence before joining
+      clearInterval(heartbeatTimer);
+      if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+      if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+      if (enemyPresenceUnsub) { enemyPresenceUnsub(); enemyPresenceUnsub = null; }
+      if (roomId && myRole) {
+        await set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
+      }
+      const invite = getInviteCode();
+      let targetRoom = invite || (await findWaitingRoom(name));
+
+      if (!targetRoom) {
+        targetRoom = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
+        myRole = "p1";
+        const st = createFreshState("waiting");
+        st.players.p1 = profile;
+        await set(ref(db, `rooms/${targetRoom}`), st);
+      } else {
+        let roleAssigned = "";
+        await runTransaction(ref(db, `rooms/${targetRoom}`), (st) => {
+          if (!st) { roleAssigned = "p1"; const f = createFreshState("waiting"); f.players.p1 = profile; return f; }
+          if (!st.players?.p1) { roleAssigned = "p1"; st.players = { ...(st.players || {}), p1: profile }; st.status = st.players.p2 ? "playing" : "waiting"; return st; }
+          if (!st.players?.p2) { roleAssigned = "p2"; st.players = { ...(st.players || {}), p2: profile }; st.status = "playing"; return st; }
+          if (invite) { roleAssigned = "p2"; const f = createFreshState("playing"); f.players = { p1: st.players.p1, p2: profile }; return f; }
+          return st;
+        });
+        if (!roleAssigned) {
+          targetRoom = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
+          roleAssigned = "p1";
+          const f = createFreshState("waiting"); f.players.p1 = profile;
+          await set(ref(db, `rooms/${targetRoom}`), f);
+        }
+        myRole = roleAssigned;
+      }
+
+      roomId = targetRoom;
+      xpAwarded = false; lastRollSeq = 0; lastTurnAlert = "";
+      localSelectedStep = null; localSelectedTurnId = -1;
+
+      document.getElementById("lobbyPanel").classList.add("hidden");
+      document.getElementById("inviteBtn")?.classList.remove("hidden");
+      document.getElementById("newMatchBtn")?.classList.remove("hidden");
+      document.getElementById("chatBox")?.classList.remove("hidden");
+      initQuickChat();
+      watchRoomChat(roomId);
+      setupPresence(roomId, myRole);
+
+      if (roomUnsub) roomUnsub();
+      roomUnsub = onValue(ref(db, `rooms/${roomId}`), (snap) => {
+        if (!snap.exists()) return;
+        currentState = snap.val();
+        render(currentState);
+      });
+    };
+
+    function setupPresence(rId, role) {
+      const myPres = ref(db, `rooms/${rId}/presence/${role}`);
+      const writeAlive = () => set(myPres, { online: true, ts: Date.now() }).catch(() => {});
+      writeAlive();
+      onDisconnect(myPres).set({ online: false, ts: Date.now() });
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(writeAlive, 4000);
+      window.addEventListener("pagehide", () => set(myPres, { online: false, ts: Date.now() }).catch(() => {}));
+
+      if (enemyPresenceUnsub) enemyPresenceUnsub();
+      enemyPresenceUnsub = onValue(ref(db, `rooms/${rId}/presence/${enemyOf(role)}`), async (snap) => {
+        if (!snap.exists() || !currentState || currentState.winner) return;
+        const p = snap.val();
+        const bothExist = Boolean(currentState.players?.p1 && currentState.players?.p2);
+        const stale = p.online === false || (Date.now() - (p.ts || 0) > 12000);
+        if (bothExist && stale) {
+          await runTransaction(ref(db, `rooms/${rId}`), (st) => {
+            if (!st || st.winner) return st;
+            const enemyRole = enemyOf(role);
+            const scores = {
+              p1: Number(st.matchScores?.p1 || 0),
+              p2: Number(st.matchScores?.p2 || 0)
+            };
+            scores[role] = FORFEIT_POINTS;
+            st.matchScores = scores;
+            st.winner = role; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
+            st.remainingDice = [];
+            st.lastMove = `خروج الخصم — فوز ${st.players?.[role]?.name || role} بـ 31 نقطة والخصم يُخصم منه 15 نقطة`;
+            return st;
+          });
+        }
+      });
+    }
+
+    async function awardWinnerIfNeeded(st) {
+      if (!st?.winner || xpAwarded) return;
+      xpAwarded = true;
+      const winRole = st.winner;
+      const loseRole = enemyOf(winRole);
+      const winP = st.players?.[winRole];
+      const loseP = st.players?.[loseRole];
+      const sWin = Number(st.matchScores?.[winRole] || 0);
+      const sLose = Number(st.matchScores?.[loseRole] || 0);
+      const isForfeit = st.winReason === "forfeit";
+
+      const winGain = isForfeit ? FORFEIT_POINTS : Math.max(FORFEIT_POINTS, sWin);
+      const loseLoss = isForfeit ? 15 : Math.max(0, FORFEIT_POINTS - sLose);
+
+      const tasks = [];
+      if (winP?.name) {
+        tasks.push(runTransaction(ref(db, `players/${sanitizeKey(winP.name)}`), (cur) => {
+          const base = cur || { name: winP.name, xp: 0, wins: 0, losses: 0 };
+          base.wins = (base.wins || 0) + 1;
+          base.xp = Math.max(0, (base.xp || 0) + winGain);
+          return base;
+        }));
+      }
+      if (loseP?.name) {
+        tasks.push(runTransaction(ref(db, `players/${sanitizeKey(loseP.name)}`), (cur) => {
+          const base = cur || { name: loseP.name, xp: 0, wins: 0, losses: 0 };
+          base.losses = (base.losses || 0) + 1;
+          base.xp = Math.max(0, (base.xp || 0) - loseLoss);
+          return base;
+        }));
+      }
+      await Promise.all(tasks).catch(() => {});
+    }
+
+    function renderDie(el, val) {
+      el.innerHTML = "";
+      const v = Math.min(6, Math.max(1, Number(val) || 1));
+      const on = new Set(PIP_MAP[v]);
+      for (let i = 0; i < 9; i++) {
+        const s = document.createElement("span");
+        s.className = "pip" + (on.has(i) ? " on" : "");
+        el.appendChild(s);
+      }
+    }
+    function animateDice(values) {
+      playDiceSound();
+      const list = Array.isArray(values) ? values : [1, 1];
+      for (let i = 0; i < 4; i++) {
+        const el = document.getElementById(`d${i + 1}`);
+        if (!el) continue;
+        if (i < list.length) {
+          el.classList.remove("hidden", "tumble");
+          void el.offsetWidth;
+          el.classList.add("tumble");
+          renderDie(el, list[i]);
+        } else {
+          el.classList.add("hidden");
+        }
+      }
+    }
+    function syncDiceDisplay(st, shouldAnimate) {
+      const rem = Array.isArray(st.remainingDice) ? st.remainingDice : [];
+      const isFinished = Boolean(st.winner) || st.phase === "round_over" || st.phase === "finished";
+      let toShow = [];
+      if (!isFinished) {
+        if (st.phase === "move") {
+          toShow = (st.turn === myRole && rem.length > 0) ? rem : [];
+        } else if (st.phase === "opening_roll") {
+          const odMine = st.openingDice?.[myRole];
+          const odOther = st.openingDice?.[enemyOf(myRole)];
+          if (Array.isArray(odMine) && odMine.length) {
+            toShow = odMine;
+          } else if (Array.isArray(odOther) && odOther.length) {
+            toShow = odOther;
+          } else {
+            toShow = [];
+          }
+        } else if (st.phase === "roll") {
+          toShow = [];
+        }
+      }
+      const group = document.querySelector(".dice-group");
+      if (group) group.classList.toggle("hidden", toShow.length === 0);
+      if (shouldAnimate && toShow.length > 0) {
+        animateDice(toShow);
+      } else {
+        for (let i = 0; i < 4; i++) {
+          const el = document.getElementById(`d${i + 1}`);
+          if (!el) continue;
+          if (i < toShow.length) {
+            el.classList.remove("hidden");
+            renderDie(el, toShow[i]);
+          } else {
+            el.classList.add("hidden");
+          }
+        }
+      }
+    }
+
+    function rollDieFair() {
+      if (window.crypto && window.crypto.getRandomValues) {
+        const arr = new Uint32Array(1);
+        const limit = Math.floor(0xffffffff / 6) * 6;
+        let x = 0;
+        do { window.crypto.getRandomValues(arr); x = arr[0]; } while (x >= limit);
+        return (x % 6) + 1;
+      }
+      return Math.floor(Math.random() * 6) + 1;
+    }
+    const rollPairFair = () => [rollDieFair(), rollDieFair()];
+
+    function isBlocked(st, role, pointId) {
+      const enemy = enemyOf(role);
+      return (st.pieces?.[enemy] || []).some((s) => stepToPoint(enemy, s) === pointId);
+    }
+
+    function canMoveStep(st, role, fromStep, steps) {
+      const list = st.pieces?.[role] || [];
+      const idx = list.findIndex((s) => s === fromStep);
+      const from = Number(fromStep);
+      const stepCount = Number(steps);
+      if (idx === -1 || from >= BEAR_OFF_STEP || !Number.isFinite(stepCount) || stepCount <= 0) return null;
+
+      const targetStep = from + stepCount;
+      if (!Number.isFinite(targetStep) || targetStep < 1) return null;
+
+      if (targetStep >= BEAR_OFF_STEP) {
+        if (!allInEnemyHome(st, role)) return null;
+        return { idx, targetStep: BEAR_OFF_STEP, targetPoint: null, bearOff: true };
+      }
+
+      if (!isPieceAllowedByEntryRule(st, role, from, targetStep)) return null;
+
+      // Check intermediate hops for ALL multi-step moves (doubles and sums)
+      const rem = st.remainingDice || [];
+      const isDouble = rem.length >= 2 && rem.every((x) => x === rem[0]);
+      if (stepCount > 1) {
+        if (isDouble) {
+          const baseDie = rem[0];
+          for (let hop = from + baseDie; hop < targetStep; hop += baseDie) {
+            const hopPt = stepToPoint(role, hop);
+            if (!hopPt || isBlocked(st, role, hopPt)) return null;
+          }
+        } else if (rem.length === 2 && stepCount === rem[0] + rem[1]) {
+          // Verify at least one valid intermediate ordering (d1 then d2, OR d2 then d1)
+          const [a, b] = rem;
+          const midA = from + a;
+          const midB = from + b;
+          const ptMidA = stepToPoint(role, midA);
+          const ptMidB = stepToPoint(role, midB);
+          const pathAOk = midA < targetStep && ptMidA && !isBlocked(st, role, ptMidA);
+          const pathBOk = midB < targetStep && ptMidB && !isBlocked(st, role, ptMidB);
+          if (!pathAOk && !pathBOk) return null;
+        }
+      }
+
+      const targetPoint = stepToPoint(role, targetStep);
+      if (!targetPoint || isBlocked(st, role, targetPoint)) return null;
+      return { idx, targetStep, targetPoint, bearOff: false };
+    }
+
+    function getMoveOptions(st, role) {
+      const rem = st.remainingDice || [];
+      if (!rem.length) return [];
+      const options = [];
+      const isDouble = rem.length >= 2 && rem.every((x) => x === rem[0]);
+      if (isDouble) {
+        const d = rem[0];
+        for (let count = 1; count <= rem.length; count++) {
+          options.push({ mode: count === 1 ? "single" : "double_chunk", steps: d * count, consumeCount: count, dieVal: d });
+        }
+        return options;
+      }
+      if (rem.length === 2 && rem[0] !== rem[1]) {
+        options.push({ mode: "sum", steps: rem[0] + rem[1], consumeCount: 2, diceUsed: [...rem] });
+      }
+      [...new Set(rem)].forEach((d) => options.push({ mode: "single", steps: d, consumeCount: 1, dieVal: d }));
+      return options;
+    }
+
+    function dieToHomePoint(role, dieVal) {
+      const d = Number(dieVal);
+      if (!Number.isFinite(d) || d < 1 || d > 6) return null;
+      return role === "p1" ? (25 - d) : d;
+    }
+
+    function canBearOffPoint(st, role, ptId, remList) {
+      if (!allInEnemyHome(st, role)) return null;
+      const rem = Array.isArray(remList) ? remList : (st.remainingDice || []);
+      if (!rem.length) return null;
+      const list = st.pieces?.[role] || [];
+      const pieceIdx = list.findIndex((s) => Number(s) < BEAR_OFF_STEP && stepToPoint(role, s) === ptId);
+      if (pieceIdx === -1) return null;
+
+      // Exact die match for the point: p1 -> 19=6, 20=5, 21=4, 22=3, 23=2, 24=1; p2 -> 6=6..1=1
+      const exactDie = role === "p1" ? (25 - ptId) : ptId;
+      const dieIdx = rem.findIndex((d) => Number(d) === exactDie);
+      if (dieIdx !== -1) return { pieceIdx, dieIdx, dieVal: exactDie };
+
+      // Fallback: if no exact die, allow highest die only if no piece is on a higher point (further from bearing off)
+      const activeSteps = list.filter((s) => Number(s) < BEAR_OFF_STEP).map(Number);
+      if (!activeSteps.length) return null;
+      const minActiveStep = Math.min(...activeSteps);
+      const maxDie = Math.max(...rem.map(Number));
+      if (stepToPoint(role, minActiveStep) === ptId && maxDie > exactDie) {
+        const maxIdx = rem.findIndex((d) => Number(d) === maxDie);
+        if (maxIdx !== -1) return { pieceIdx, dieIdx: maxIdx, dieVal: maxDie };
+      }
+      return null;
+    }
+
+    function getTargetPoints(st, role, fromStep) {
+      const setPts = new Set();
+      if (!st || st.winner || st.turn !== role || st.phase !== "move") return setPts;
+      getMoveOptions(st, role).forEach((op) => {
+        const m = canMoveStep(st, role, fromStep, op.steps);
+        if (m && m.targetPoint) setPts.add(m.targetPoint);
+      });
+      return setPts;
+    }
+
+    function hasAnyMove(st, role, rem) {
+      if (!rem?.length) return false;
+      const tempSt = { ...st, remainingDice: rem };
+      const opts = getMoveOptions(tempSt, role);
+      const steps = [...new Set((st.pieces?.[role] || []).filter((s) => Number(s) < BEAR_OFF_STEP))];
+      if (steps.some((s) => opts.some((op) => Boolean(canMoveStep(tempSt, role, s, op.steps))))) return true;
+      if (allInEnemyHome(tempSt, role)) {
+        return steps.some((s) => {
+          const pt = stepToPoint(role, s);
+          return pt && Boolean(canBearOffPoint(tempSt, role, pt, rem));
+        });
+      }
+      return false;
+    }
+
+    function checkWinner(st) {
+      for (const r of ["p1", "p2"]) {
+        const list = st.pieces?.[r] || [];
+        if (list.length === 15 && list.every((s) => Number(s) >= BEAR_OFF_STEP)) {
+          const left = (st.pieces?.[enemyOf(r)] || []).filter((s) => Number(s) < BEAR_OFF_STEP).length;
+          const pts = Math.max(1, left);
+          const scores = {
+            p1: Number(st.matchScores?.p1 || 0),
+            p2: Number(st.matchScores?.p2 || 0)
+          };
+          scores[r] += pts;
+          st.matchScores = scores;
+          st.roundWinner = r;
+          st.rewardPoints = pts;
+          st.remainingDice = [];
+          if (scores[r] >= FORFEIT_POINTS) {
+            st.winner = r;
+            st.phase = "finished";
+            st.status = "finished";
+            st.lastMove = `مبروك يا ${st.players?.[r]?.name || r}، أنت الفائز بالجيم (${scores.p1} - ${scores.p2})`;
+          } else {
+            st.phase = "round_over";
+            st.continueVotes = { p1: false, p2: false };
+            st.lastMove = `فاز ${st.players?.[r]?.name || r} بالدور (+${pts}) — النتيجة ${scores.p1}/${scores.p2} — اضغط (هنكمل)`;
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function applyBearOffOnRoll(st, role) {
+      return false;
+    }
+
+    function rollIntoState(st, role) {
+      const [d1, d2] = rollPairFair();
+      st.dice = [d1, d2]; st.lastDice = [d1, d2]; st.rollSeq = (st.rollSeq || 0) + 1;
+      st.remainingDice = d1 === d2 ? [d1, d1, d1, d1] : [d1, d2];
+      st.phase = "move"; st.turnStartedAt = Date.now();
+      if (applyBearOffOnRoll(st, role)) {
+        if (checkWinner(st)) return;
+        st.phase = "roll"; st.turn = enemyOf(role); st.turnId = (st.turnId || 0) + 1; st.turnStartedAt = Date.now();
+        return;
+      }
+      if (!hasAnyMove(st, role, st.remainingDice)) {
+        st.remainingDice = []; st.phase = "roll"; st.turn = enemyOf(role); st.turnId = (st.turnId || 0) + 1; st.turnStartedAt = Date.now();
+        st.lastMove = `رمية (${d1}, ${d2}) مسدودة بالكامل — تحول الدور فوراً للخصم`;
+      } else {
+        st.lastMove = `${st.players?.[role]?.name || role} رمى (${d1}, ${d2})`;
+      }
+    }
+
+    function applyAutoRandomMove(st, role) {
+      const rem = [...(st.remainingDice || [])];
+      const list = [...(st.pieces?.[role] || initialPieces()[role])];
+      for (const d of rem) {
+        const steps = [...new Set(list.filter((s) => s < BEAR_OFF_STEP))];
+        for (const s of steps) {
+          const m = canMoveStep({ ...st, pieces: { ...st.pieces, [role]: list } }, role, s, d);
+          if (m) { list[m.idx] = m.targetStep; break; }
+        }
+      }
+      st.pieces = { ...st.pieces, [role]: list }; st.remainingDice = [];
+      if (checkWinner(st)) return;
+      st.phase = "roll"; st.turn = enemyOf(role); st.turnId = (st.turnId || 0) + 1; st.turnStartedAt = Date.now();
+    }
+
+    window.handleRoll = async () => {
+      ensureAudio();
+      if (!roomId || !myRole || !currentState) return;
+      if (!currentState.players?.p1 || !currentState.players?.p2) return;
+
+      if (currentState.phase === "opening_roll") {
+        const rollBtn = document.getElementById("rollBtn");
+        rollBtn.disabled = true;
+        const expectedRound = currentState.openingRound || 1;
+        const pair = rollPairFair();
+        const mySum = pair[0] + pair[1];
+        try {
+          await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+            if (!st || st.winner || st.openingLocked || st.phase !== "opening_roll") return st;
+            if ((st.openingRound || 1) !== expectedRound) return st;
+            const rolls = {
+              p1: (st.openingRolls?.p1 === null || st.openingRolls?.p1 === undefined) ? null : Number(st.openingRolls.p1),
+              p2: (st.openingRolls?.p2 === null || st.openingRolls?.p2 === undefined) ? null : Number(st.openingRolls.p2)
+            };
+            if (rolls[myRole] !== null) return st;
+            rolls[myRole] = mySum;
+            st.openingRolls = rolls;
+            const od = {
+              p1: Array.isArray(st.openingDice?.p1) ? st.openingDice.p1 : null,
+              p2: Array.isArray(st.openingDice?.p2) ? st.openingDice.p2 : null
+            };
+            od[myRole] = pair;
+            st.openingDice = od;
+            st.dice = pair;
+            st.lastDice = pair;
+            st.rollSeq = (st.rollSeq || 0) + 1;
+            st.turnStartedAt = 0;
+
+            if (rolls.p1 !== null && rolls.p2 !== null) {
+              if (rolls.p1 === rolls.p2) {
+                st.lastTie = { round: expectedRound, p1: rolls.p1, p2: rolls.p2 };
+                st.openingRound = expectedRound + 1;
+                st.openingRolls = { p1: null, p2: null };
+                st.openingDice = { p1: null, p2: null };
+                st.openingTieRound = 0;
+                st.lastMove = `تعادل في القرعة (جولة ${expectedRound}: ${rolls.p1} - ${rolls.p2}) — ارميا من جديد`;
+                return st;
+              }
+              const starter = rolls.p1 > rolls.p2 ? "p1" : "p2";
+              st.lastTie = null;
+              st.openingTieRound = 0;
+              st.openingLocked = true;
+              st.turn = starter;
+              st.turnId = (st.turnId || 0) + 1;
+              st.phase = "roll";
+              st.status = "playing";
+              st.remainingDice = [];
+              st.missedTurns = { p1: 0, p2: 0 };
+              st.turnStartedAt = Date.now();
+              st.dice = [rolls.p1, rolls.p2];
+              st.lastDice = [rolls.p1, rolls.p2];
+              st.lastMove = `كسب القرعة ${st.players[starter].name} (${rolls.p1} مقابل ${rolls.p2})`;
+            }
+            return st;
+          });
+          localSelectedStep = null;
+          if (currentState) render(currentState);
+        } catch {
+          document.getElementById("log").textContent = "تعذر تسجيل رمية القرعة، حاول مرة أخرى.";
+          rollBtn.disabled = false;
+        }
+      } else if (currentState.phase === "roll" && currentState.turn === myRole) {
+        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+          if (!st || st.winner || st.phase !== "roll" || st.turn !== myRole) return st;
+          st.missedTurns = { ...(st.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
+          rollIntoState(st, myRole);
+          return st;
+        });
+      }
+    };
+
+    window.handleBearOffClick = async () => {
+      ensureAudio();
+      if (!roomId || !myRole || !currentState || currentState.winner) return;
+      const isMyMove = currentState.turn === myRole && currentState.phase === "move";
+      const turnKey = currentState.turnId || 0;
+      const myPieces = currentState.pieces?.[myRole] || [];
+      if (!isMyMove || localSelectedTurnId !== turnKey || !myPieces.includes(localSelectedStep)) return;
+      const activePt = stepToPoint(myRole, localSelectedStep);
+      if (!activePt) return;
+
+      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+        if (!st || st.winner || st.turn !== myRole || st.phase !== "move") return st;
+        const rem = [...(st.remainingDice || [])];
+        const bearInfo = canBearOffPoint(st, myRole, activePt, rem);
+        if (!bearInfo) return st;
+
+        const list = [...st.pieces[myRole]];
+        list[bearInfo.pieceIdx] = BEAR_OFF_STEP;
+        const nextRem = [...rem];
+        nextRem.splice(bearInfo.dieIdx, 1);
+
+        st.pieces = { ...st.pieces, [myRole]: list };
+        st.remainingDice = nextRem;
+        st.missedTurns = { ...(st.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
+
+        if (checkWinner(st)) { localSelectedStep = null; localSelectedTurnId = -1; return st; }
+        const hasMore = nextRem.length > 0 && hasAnyMove(st, myRole, nextRem);
+        if (!hasMore) {
+          st.remainingDice = []; st.phase = "roll"; st.turn = enemyOf(myRole); st.turnId = (st.turnId || 0) + 1; st.turnStartedAt = Date.now();
+          st.lastMove = `${st.players[myRole].name} قش حجر من خانة ${activePt} (انتقل الدور تلقائياً)`;
+        } else {
+          st.lastMove = `${st.players[myRole].name} قش حجر من خانة ${activePt} (متبقي: ${nextRem.join(",")})`;
+        }
+        localSelectedStep = null; localSelectedTurnId = -1;
+        return st;
+      });
+    };
+
+    window.handlePointClick = async (ptId) => {
+      ensureAudio();
+      if (!roomId || !myRole || !currentState || currentState.winner) return;
+      const isMyMove = currentState.turn === myRole && currentState.phase === "move";
+      const turnKey = currentState.turnId || 0;
+      const myPieces = currentState.pieces?.[myRole] || [];
+      const ownAtPt = myPieces.filter((s) => stepToPoint(myRole, s) === ptId);
+      const activeSel = (isMyMove && localSelectedTurnId === turnKey && myPieces.includes(localSelectedStep))
+        ? localSelectedStep : null;
+
+      const writeDebugLog = (selStep, extraNote = "") => {
+        const logEl = document.getElementById("debugLog");
+        if (!logEl) return;
+        const selPt = selStep !== null ? stepToPoint(myRole, selStep) : null;
+        const targetsSet = selStep !== null ? getTargetPoints(currentState, myRole, selStep) : new Set();
+        const remList = (currentState.remainingDice || []).join(",");
+        const base = `نقرة: ${ptId} | دور: ${currentState.turn} | طور: ${currentState.phase} | محدد: ${selStep ?? "لا"} (خانة ${selPt ?? "-"}) | أهداف: [${[...targetsSet].join(",")}] | متبقي: [${remList}]`;
+        logEl.textContent = extraNote ? `${base} | ${extraNote}` : base;
+      };
+
+      if (isMyMove && activeSel !== null && stepToPoint(myRole, activeSel) !== ptId && ownAtPt.length > 0) {
+        const targetsOfCurrent = getTargetPoints(currentState, myRole, activeSel);
+        if (!targetsOfCurrent.has(ptId)) {
+          localSelectedStep = ownAtPt[0]; localSelectedTurnId = turnKey;
+          render(currentState); writeDebugLog(localSelectedStep, "تبديل التحديد"); return;
+        }
+      }
+
+      if (isMyMove && activeSel !== null) {
+        const targets = getTargetPoints(currentState, myRole, activeSel);
+        if (targets.has(ptId)) {
+          let movedOk = false;
+          await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+            if (!st || st.winner || st.turn !== myRole || st.phase !== "move") return st;
+            const rem = [...(st.remainingDice || [])];
+            const opts = [...getMoveOptions(st, myRole)].sort(
+              (a, b) => (a.consumeCount ?? 1) - (b.consumeCount ?? 1) || a.steps - b.steps
+            );
+            const activePt = stepToPoint(myRole, activeSel);
+            const bearInfo = (activePt === ptId) ? canBearOffPoint(st, myRole, ptId, rem) : null;
+            let chosen = null, move = null;
+            if (bearInfo) {
+              move = { idx: bearInfo.pieceIdx, targetStep: BEAR_OFF_STEP, targetPoint: null, bearOff: true };
+            } else {
+              for (const op of opts) {
+                const m = canMoveStep(st, myRole, activeSel, op.steps);
+                if (m && m.targetPoint === ptId) { chosen = op; move = m; break; }
+              }
+            }
+            if (!move) return st;
+
+            const list = [...st.pieces[myRole]];
+            list[move.idx] = move.targetStep;
+            let nextRem = [...rem];
+            if (bearInfo) {
+              nextRem.splice(bearInfo.dieIdx, 1);
+            } else if (chosen.mode === "sum") nextRem = [];
+            else if (chosen.mode === "double_chunk") nextRem.splice(0, chosen.consumeCount);
+            else { const i = nextRem.indexOf(chosen.dieVal); if (i !== -1) nextRem.splice(i, 1); }
+
+            st.pieces = { ...st.pieces, [myRole]: list };
+            st.remainingDice = nextRem;
+            st.missedTurns = { ...(st.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
+            movedOk = true;
+
+            if (checkWinner(st)) { localSelectedStep = null; return st; }
+            const hasMore = nextRem.length > 0 && hasAnyMove(st, myRole, nextRem);
+            if (!hasMore) {
+              st.remainingDice = []; st.phase = "roll"; st.turn = enemyOf(myRole); st.turnId = (st.turnId || 0) + 1; st.turnStartedAt = Date.now();
+              st.lastMove = `${st.players[myRole].name} نقل إلى ${ptId} (انتقل الدور تلقائياً)`;
+              localSelectedStep = null;
+            } else {
+              st.lastMove = `${st.players[myRole].name} نقل إلى ${ptId} (متبقي: ${nextRem.join(",")})`;
+              localSelectedStep = null; localSelectedTurnId = -1;
+            }
+            return st;
+          });
+          writeDebugLog(localSelectedStep, movedOk ? "تم التنفيذ" : "لم تُنفّذ (تعارض حالة)");
+          return;
+        }
+      }
+
+      if (ownAtPt.length > 0 && isMyMove) { localSelectedStep = ownAtPt[0]; localSelectedTurnId = turnKey; }
+      else localSelectedStep = null;
+      render(currentState);
+      writeDebugLog(localSelectedStep, isMyMove ? "تحديث التحديد" : "ليس دور التحريك");
+    };
+
+    async function checkTimerTimeout() {
+      if (!roomId || !myRole || !currentState || currentState.winner || !currentState.turnStartedAt) return;
+      if (Date.now() - currentState.turnStartedAt < TURN_SECONDS * 1000) return;
+      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+        if (!st || st.winner || !st.turnStartedAt || st.phase === "opening_roll" || !st.openingLocked) return st;
+        if (Date.now() - st.turnStartedAt < TURN_SECONDS * 1000) return st;
+        const activeRole = st.turn;
+        const missed = { ...(st.missedTurns || { p1: 0, p2: 0 }) };
+        missed[activeRole] = (missed[activeRole] || 0) + 1;
+        st.missedTurns = missed;
+        if (missed[activeRole] >= MAX_MISSED_TURNS) {
+          const winRole = enemyOf(activeRole);
+          st.winner = winRole; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
+          st.lastMove = `استبعاد ${st.players?.[activeRole]?.name || activeRole} — فوز ${st.players?.[winRole]?.name || winRole}`;
+          return st;
+        }
+        if (st.phase === "roll") rollIntoState(st, activeRole);
+        else if (st.phase === "move") applyAutoRandomMove(st, activeRole);
+        return st;
+      });
+    }
+
+    function renderHalf(id, pts, isTop, st) {
+      const el = document.getElementById(id);
+      el.innerHTML = "";
+      const isMyTurnMove = Boolean(myRole && !st.winner && st.turn === myRole && st.phase === "move");
+      const turnKey = st.turnId || 0;
+      const myPieces = myRole ? (st.pieces?.[myRole] || []) : [];
+      const hasExplicitClick = isMyTurnMove && localSelectedTurnId === turnKey && myPieces.includes(localSelectedStep);
+      const validSelStep = hasExplicitClick ? localSelectedStep : null;
+      const selPt = validSelStep !== null ? stepToPoint(myRole, validSelStep) : null;
+      const targets = validSelStep !== null ? getTargetPoints(st, myRole, validSelStep) : new Set();
+
+      pts.forEach((ptId, idx) => {
+        const c1 = (st.pieces?.p1 || []).filter((s) => stepToPoint("p1", s) === ptId).length;
+        const c2 = (st.pieces?.p2 || []).filter((s) => stepToPoint("p2", s) === ptId).length;
+        const div = document.createElement("div");
+        const isAlt = isTop ? (idx % 2 === 1) : (idx % 2 === 0);
+        div.className = "pt " + (isTop ? "top" : "bot") + (isAlt ? " alt" : "") +
+          (selPt === ptId ? " selected" : "") + (targets.has(ptId) ? " target" : "");
+        const startLabel = (ptId === 1) ? "0 (1)" : (ptId === 24) ? "0 (24)" : `${ptId}`;
+        div.innerHTML = `<span class="pt-num">${startLabel}</span>`;
+        const stack = document.createElement("div");
+        stack.className = "stack";
+        const draw = (count, cls) => {
+          for (let k = 0; k < Math.min(count, 6); k++) {
+            const ch = document.createElement("div");
+            ch.className = `checker ${cls}`;
+            if (k === Math.min(count, 6) - 1 && count > 1) ch.textContent = count;
+            stack.appendChild(ch);
+          }
+        };
+        if (c1) draw(c1, "w");
+        if (c2) draw(c2, "b");
+        div.appendChild(stack);
+        div.onclick = () => handlePointClick(ptId);
+        el.appendChild(div);
+      });
+    }
+
+    function render(st) {
+      const p1 = st.players?.p1, p2 = st.players?.p2;
+      document.getElementById("p1Name").textContent = p1?.name || "بانتظار لاعب";
+      document.getElementById("p2Name").textContent = p2?.name || "بانتظار لاعب";
+      document.getElementById("p1Xp").textContent = p1?.xp || 0;
+      document.getElementById("p2Xp").textContent = p2?.xp || 0;
+      const l1 = levelFromXp(p1?.xp || 0), l2 = levelFromXp(p2?.xp || 0);
+      document.getElementById("p1Level").textContent = l1;
+      document.getElementById("p2Level").textContent = l2;
+      const t1 = document.getElementById("p1Title"), t2 = document.getElementById("p2Title");
+      if (t1) t1.textContent = titleFromLevel(l1);
+      if (t2) t2.textContent = titleFromLevel(l2);
+      document.getElementById("p1Card")?.classList.toggle("active-turn", !st.winner && st.turn === "p1");
+      document.getElementById("p2Card")?.classList.toggle("active-turn", !st.winner && st.turn === "p2");
+
+      const pip1 = calcRemainingPip(st.pieces?.p1 || initialPieces().p1);
+      const pip2 = calcRemainingPip(st.pieces?.p2 || initialPieces().p2);
+      const p1Badge = document.getElementById("p1PipBadge"), p2Badge = document.getElementById("p2PipBadge"), diffBadge = document.getElementById("pipDiffBadge");
+      if (p1Badge && p2Badge && diffBadge) {
+        p1Badge.textContent = `أبيض متبقي: ${pip1}`;
+        p2Badge.textContent = `أسود متبقي: ${pip2}`;
+        p1Badge.className = "pip-badge " + (pip1 < pip2 ? "pip-ahead" : pip1 > pip2 ? "pip-behind" : "");
+        p2Badge.className = "pip-badge " + (pip2 < pip1 ? "pip-ahead" : pip2 > pip1 ? "pip-behind" : "");
+        diffBadge.textContent = pip1 === pip2 ? "تعادل في الخطوات" : (pip1 < pip2 ? `الأبيض متقدم بـ ${pip2 - pip1}` : `الأسود متقدم بـ ${pip1 - pip2}`);
+      }
+
+      renderHalf("topLeft", TOP_LEFT, true, st);
+      renderHalf("topRight", TOP_RIGHT, true, st);
+      renderHalf("botLeft", BOT_LEFT, false, st);
+      renderHalf("botRight", BOT_RIGHT, false, st);
+
+      const openSig = `${st.openingRound || 1}:${st.openingDice?.p1?.join(",") || ""}:${st.openingDice?.p2?.join(",") || ""}`;
+      const shouldAnimate = ((st.rollSeq || 0) > lastRollSeq) || (st.phase === "opening_roll" && openSig !== lastOpeningSig);
+      if ((st.rollSeq || 0) > lastRollSeq) lastRollSeq = st.rollSeq;
+      if (st.phase === "opening_roll") lastOpeningSig = openSig;
+      syncDiceDisplay(st, shouldAnimate);
+
+      const remTxt = (st.remainingDice || []).length ? (st.remainingDice || []).join(", ") : "لا يوجد";
+      document.getElementById("diceInfo").textContent = `المتبقي: [${remTxt}]`;
+
+      const bearBtn = document.getElementById("bearOffBtn");
+      if (bearBtn) {
+        const isMyMove = Boolean(myRole && !st.winner && st.turn === myRole && st.phase === "move");
+        const myPieces = myRole ? (st.pieces?.[myRole] || []) : [];
+        const hasSel = isMyMove && localSelectedTurnId === (st.turnId || 0) && myPieces.includes(localSelectedStep);
+        const selPt = hasSel ? stepToPoint(myRole, localSelectedStep) : null;
+        const canBear = Boolean(selPt && allInEnemyHome(st, myRole) && canBearOffPoint(st, myRole, selPt, st.remainingDice));
+        bearBtn.classList.toggle("hidden", !canBear);
+      }
+
+      const strip = document.getElementById("statusStrip"), text = document.getElementById("statusText"), rollBtn = document.getElementById("rollBtn");
+      if (st.winner) {
+        text.textContent = `الفائز: ${st.players?.[st.winner]?.name || st.winner} (+${st.rewardPoints || 31} نقطة)`;
+        rollBtn.disabled = true; strip?.classList.remove("my-turn"); awardWinnerIfNeeded(st);
+      } else if (!p1 || !p2) {
+        text.textContent = `غرفة ${roomId} — في انتظار اللاعب الثاني`;
+        rollBtn.disabled = true; strip?.classList.remove("my-turn");
+      } else if (st.phase === "opening_roll") {
+        const r = st.openingRolls || {}, od = st.openingDice || {}, myRoll = r[myRole];
+        const fmt = (role) => {
+          if (r[role] === null || r[role] === undefined) return "-";
+          const pairStr = Array.isArray(od[role]) ? ` (${od[role].join(",")})` : "";
+          return `${r[role]}${pairStr}`;
+        };
+        const tieNote = st.lastTie ? ` — (تعادل سابق في جولة ${st.lastTie.round}: ${st.lastTie.p1}-${st.lastTie.p2})` : "";
+        text.textContent = `قرعة بزهرين (جولة ${st.openingRound || 1}): ${p1.name} [${fmt("p1")}] × ${p2.name} [${fmt("p2")}]${tieNote}`;
+        const dbg = document.getElementById("debugLog");
+        if (dbg) dbg.textContent = `غرفة: ${roomId} | جولة: ${st.openingRound || 1} | p1: ${fmt("p1")} | p2: ${fmt("p2")} | تعادل سابق: ${st.lastTie ? st.lastTie.p1 + "-" + st.lastTie.p2 : "لا"}`;
+        const alreadyRolled = (myRoll !== null && myRoll !== undefined);
+        rollBtn.disabled = !myRole || alreadyRolled;
+        rollBtn.textContent = alreadyRolled ? "تم رمي القرعة" : "رمي القرعة";
+        strip?.classList.remove("my-turn");
+      } else {
+        const isMine = st.turn === myRole;
+        text.textContent = isMine ? `دورك أنت (${st.phase === "roll" ? "ارمِ الزهر" : "حرّك حجرك"})` : `في انتظار ${st.players[st.turn].name}`;
+        strip?.classList.toggle("my-turn", isMine);
+        rollBtn.disabled = !(isMine && st.phase === "roll");
+        rollBtn.textContent = "رمي الزهر";
+        const alertKey = `${st.turnId}:${st.turn}:${st.phase}`;
+        if (isMine && alertKey !== lastTurnAlert) { lastTurnAlert = alertKey; playTurnSound(); }
+      }
+
+    window.handleContinueRound = async () => {
+      if (!roomId || !myRole || !currentState || currentState.phase !== "round_over") return;
+      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+        if (!st || st.winner || st.phase !== "round_over") return st;
+        const votes = { ...(st.continueVotes || { p1: false, p2: false }), [myRole]: true };
+        st.continueVotes = votes;
+        if (votes.p1 && votes.p2) {
+          st.pieces = initialPieces();
+          st.remainingDice = [];
+          st.roundNumber = (st.roundNumber || 1) + 1;
+          st.roundWinner = null;
+          st.continueVotes = { p1: false, p2: false };
+          st.phase = "opening_roll";
+          st.openingLocked = false;
+          st.openingRound = 1;
+          st.openingRolls = { p1: null, p2: null };
+          st.openingDice = { p1: null, p2: null };
+          st.lastTie = null;
+          st.turnStartedAt = 0;
+          st.lastMove = `بدأ الدور رقم ${st.roundNumber} — ارميا القرعة`;
+        }
+        return st;
+      });
+    };
+
+    window.handleRequestRematch = async () => {
+      if (!roomId || !myRole || !currentState || !currentState.winner) return;
+      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+        if (!st || !st.winner) return st;
+        st.rematch = { status: "pending", requester: myRole, responder: enemyOf(myRole) };
+        st.lastMove = `${st.players?.[myRole]?.name || myRole} يطلب إعادة الجيم`;
+        return st;
+      });
+    };
+
+    window.handleRespondRematch = async (accepted) => {
+      if (!roomId || !myRole || !currentState) return;
+      const rem = currentState.rematch || {};
+      if (rem.status !== "pending" || rem.requester === myRole) return;
+      if (accepted) {
+        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+          if (!st) return st;
+          const fresh = createFreshState("playing");
+          fresh.players = st.players;
+          fresh.lastMove = "تم قبول الإعادة — ارميا القرعة لبدء جيم جديد";
+          return fresh;
+        });
+        xpAwarded = false;
+      } else {
+        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+          if (!st) return st;
+          st.rematch = { status: "declined", requester: rem.requester, responder: myRole };
+          st.lastMove = `${st.players?.[myRole]?.name || myRole} رفض إعادة اللعب`;
+          return st;
+        });
+        // Reset requester back to waiting lobby after short notice
+        setTimeout(async () => {
+          if (myRole === rem.requester && roomId) {
+            const fresh = createFreshState("waiting");
+            fresh.players = { [myRole]: currentState?.players?.[myRole] || null, [enemyOf(myRole)]: null };
+            await set(ref(db, `rooms/${roomId}`), fresh).catch(() => {});
+            xpAwarded = false;
+          }
+        }, 1800);
+      }
+    };
+
+      const s1 = Number(st.matchScores?.p1 || 0), s2 = Number(st.matchScores?.p2 || 0);
+      const s1El = document.getElementById("p1MatchScore"), s2El = document.getElementById("p2MatchScore");
+      if (s1El) s1El.textContent = String(s1);
+      if (s2El) s2El.textContent = String(s2);
+
+      const banner = document.getElementById("roundBanner");
+      const bTitle = document.getElementById("roundBannerTitle");
+      const bSub = document.getElementById("roundBannerSub");
+      const contBtn = document.getElementById("continueBtn");
+      const remBtn = document.getElementById("rematchBtn");
+      const accBtn = document.getElementById("acceptRematchBtn");
+      const decBtn = document.getElementById("declineRematchBtn");
+
+      if (banner && bTitle && bSub) {
+        if (st.phase === "round_over" && !st.winner) {
+          banner.classList.remove("hidden");
+          const wName = st.players?.[st.roundWinner]?.name || st.roundWinner;
+          bTitle.textContent = `انتهى الدور — فوز ${wName} (${s1} / ${s2} من 31)`;
+          const myVoted = Boolean(st.continueVotes?.[myRole]);
+          const oppVoted = Boolean(st.continueVotes?.[enemyOf(myRole)]);
+          bSub.textContent = myVoted
+            ? (oppVoted ? "جاري بدء الدور التالي..." : "تم تسجيل موافقتك — في انتظار موافقة الخصم على (هنكمل)")
+            : "اضغط (هنكمل) للاستمرار في نفس الجيم، أو عدم الضغط/الخروج يمنح الخصم الـ 31";
+          contBtn?.classList.remove("hidden");
+          if (contBtn) contBtn.disabled = myVoted;
+          remBtn?.classList.add("hidden");
+          accBtn?.classList.add("hidden");
+          decBtn?.classList.add("hidden");
+        } else if (st.winner) {
+          banner.classList.remove("hidden");
+          const wName = st.players?.[st.winner]?.name || st.winner;
+          const isMeWin = st.winner === myRole;
+          bTitle.textContent = isMeWin ? `مبروك يا ${wName}، أنت الفائز!` : `انتهى الجيم — الفائز: ${wName}`;
+          bSub.textContent = `النتيجة النهائية: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2}) — تم إضافة النقاط إلى رصيد كل لاعب`;
+          contBtn?.classList.add("hidden");
+          const rm = st.rematch || {};
+          if (rm.status === "pending" && rm.requester !== myRole) {
+            bSub.textContent += " — الخصم يطلب إعادة اللعب!";
+            remBtn?.classList.add("hidden");
+            accBtn?.classList.remove("hidden");
+            decBtn?.classList.remove("hidden");
+          } else if (rm.status === "pending" && rm.requester === myRole) {
+            bSub.textContent += " — تم إرسال طلب الإعادة، في انتظار رد الخصم...";
+            remBtn?.classList.add("hidden");
+            accBtn?.classList.add("hidden");
+            decBtn?.classList.add("hidden");
+          } else if (rm.status === "declined") {
+            bSub.textContent += " — الخصم رفض الإعادة، جاري العودة للانتظار...";
+            remBtn?.classList.add("hidden");
+            accBtn?.classList.add("hidden");
+            decBtn?.classList.add("hidden");
+          } else {
+            remBtn?.classList.remove("hidden");
+            accBtn?.classList.add("hidden");
+            decBtn?.classList.add("hidden");
+          }
+        } else {
+          banner.classList.add("hidden");
+        }
+      }
+
+      const m1 = st.missedTurns?.p1 || 0, m2 = st.missedTurns?.p2 || 0;
+      const missInfo = (p1 && p2 && !st.winner && st.phase !== "opening_roll" && st.phase !== "round_over") ? ` | غياب: ${p1.name} (${m1}/3) - ${p2.name} (${m2}/3)` : "";
+      document.getElementById("log").textContent = (st.lastMove || "") + missInfo;
+    }
+
+    window.startFreshMatch = async () => {
+      const name = document.getElementById("playerNameInput").value.trim() || currentState?.players?.[myRole]?.name || "";
+      clearInterval(heartbeatTimer);
+      if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+      if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+      if (enemyPresenceUnsub) { enemyPresenceUnsub(); enemyPresenceUnsub = null; }
+      if (roomId && myRole) set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
+      roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
+      localSelectedStep = null; localSelectedTurnId = -1;
+      document.getElementById("inviteBtn")?.classList.add("hidden");
+      document.getElementById("newMatchBtn")?.classList.add("hidden");
+      document.getElementById("chatBox")?.classList.add("hidden");
+      document.getElementById("lobbyPanel").classList.remove("hidden");
+      document.getElementById("statusText").textContent = "اختر الدخول أو التسجيل للبحث عن لاعب جديد";
+      if (name) { document.getElementById("playerNameInput").value = name; await window.quickPlay(); }
+    };
+
+    setInterval(() => {
+      if (!currentState) return;
+      const ring = document.getElementById("timerRing"), lbl = document.getElementById("timerText");
+      const active = !currentState.winner && currentState.players?.p1 && currentState.players?.p2 &&
+        (currentState.phase === "roll" || currentState.phase === "move") && currentState.turnStartedAt;
+      if (!active) { lbl.textContent = String(TURN_SECONDS); ring.style.strokeDashoffset = "0"; return; }
+      const left = Math.max(0, Math.ceil(TURN_SECONDS - (Date.now() - currentState.turnStartedAt) / 1000));
+      lbl.textContent = String(left);
+      ring.style.strokeDashoffset = String(RING_LEN * (1 - left / TURN_SECONDS));
+      if (left === 0 && myRole && currentState.phase !== "opening_roll" && currentState.openingLocked) checkTimerTimeout();
+    }, 250);
+
+  </script>
+</body>
+</html>
