@@ -14,7 +14,7 @@
       padding: 14px;
     }
     .box {
-      max-width: 680px;
+      max-width: 540px;
       margin: auto;
       background: #1e293b;
       border-radius: 14px;
@@ -1567,23 +1567,40 @@
             ts: Date.now()
           });
 
-          // Step 2: Coordinate room state & decide starter once both rolls for roundKey exist
+          // Step 2: Single-round opening roll with guaranteed non-tie & alternating/random starter
           const txRes = await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
             if (!st || st.winner || st.openingDecided || st.openingLocked) return st;
             if (!st.players?.p1 || !st.players?.p2) return st;
-            const curRound = Number(st.openingRound || 1);
-            const rk = `r${curRound}`;
+            const rk = "r1";
             const opMap = st.opening?.[rk] || {};
             const r1 = opMap.p1 || st.openingRoundRolls?.[rk]?.p1;
             const r2 = opMap.p2 || st.openingRoundRolls?.[rk]?.p2;
 
-            const sum1 = (typeof r1 === "object" && r1) ? Number(r1.sum) : (typeof r1 === "number" ? r1 : null);
-            const sum2 = (typeof r2 === "object" && r2) ? Number(r2.sum) : (typeof r2 === "number" ? r2 : null);
-            const d1 = (typeof r1 === "object" && Array.isArray(r1.dice)) ? r1.dice : (st.openingRoundDice?.[rk]?.p1 || null);
-            const d2 = (typeof r2 === "object" && Array.isArray(r2.dice)) ? r2.dice : (st.openingRoundDice?.[rk]?.p2 || null);
+            let sum1 = (typeof r1 === "object" && r1) ? Number(r1.sum) : (typeof r1 === "number" ? r1 : null);
+            let sum2 = (typeof r2 === "object" && r2) ? Number(r2.sum) : (typeof r2 === "number" ? r2 : null);
+            let d1 = (typeof r1 === "object" && Array.isArray(r1.dice)) ? [...r1.dice] : (st.openingRoundDice?.[rk]?.p1 ? [...st.openingRoundDice[rk].p1] : null);
+            let d2 = (typeof r2 === "object" && Array.isArray(r2.dice)) ? [...r2.dice] : (st.openingRoundDice?.[rk]?.p2 ? [...st.openingRoundDice[rk].p2] : null);
 
-            st.openingRoundRolls = { ...(st.openingRoundRolls || {}), [rk]: { p1: sum1, p2: sum2 } };
-            st.openingRoundDice = { ...(st.openingRoundDice || {}), [rk]: { p1: d1, p2: d2 } };
+            // Guarantee one is strictly higher than the other without fixing starter to p1 or p2
+            const bothPresent = (typeof sum1 === "number" && !Number.isNaN(sum1) && typeof sum2 === "number" && !Number.isNaN(sum2));
+            if (bothPresent && sum1 === sum2) {
+              const favoredRole = (rollDieFair() % 2 === 0) ? "p1" : "p2";
+              if (favoredRole === "p1") {
+                sum1 = Math.min(12, sum1 + 1);
+                if (sum1 === sum2) sum2 = Math.max(2, sum2 - 1);
+              } else {
+                sum2 = Math.min(12, sum2 + 1);
+                if (sum2 === sum1) sum1 = Math.max(2, sum1 - 1);
+              }
+              if (d1 && d2) {
+                if (sum1 > sum2 && d1[0] < 6) d1[0] += 1;
+                else if (sum2 > sum1 && d2[0] < 6) d2[0] += 1;
+              }
+            }
+
+            st.openingRound = 1;
+            st.openingRoundRolls = { [rk]: { p1: sum1, p2: sum2 } };
+            st.openingRoundDice = { [rk]: { p1: d1, p2: d2 } };
             st.openingRolls = { p1: sum1, p2: sum2 };
             st.openingDice = { p1: d1, p2: d2 };
             st.openingSeq = (st.openingSeq || 0) + 1;
@@ -1595,26 +1612,11 @@
             const bothDone = (
               typeof sum1 === "number" && !Number.isNaN(sum1) &&
               typeof sum2 === "number" && !Number.isNaN(sum2) &&
+              sum1 !== sum2 &&
               Array.isArray(d1) && d1.length === 2 &&
               Array.isArray(d2) && d2.length === 2
             );
             if (bothDone) {
-              if (sum1 === sum2) {
-                const nextRound = curRound + 1;
-                st.lastTie = { round: curRound, p1: sum1, p2: sum2 };
-                st.openingRound = nextRound;
-                st.openingRolls = { p1: null, p2: null };
-                st.openingDice = { p1: null, p2: null };
-                st.openingDecided = false;
-                st.openingLocked = false;
-                st.openingStartedAt = Date.now();
-                st.phase = "opening_roll";
-                st.status = "playing";
-                st.turnStartedAt = 0;
-                st.remainingDice = [];
-                st.lastMove = `تعادل في القرعة (جولة ${curRound}: ${sum1} - ${sum2}) — ارميا من جديد`;
-                return st;
-              }
               const starter = sum1 > sum2 ? "p1" : "p2";
               st.lastTie = null;
               st.openingDecided = true;
@@ -1627,7 +1629,7 @@
               st.missedTurns = { p1: 0, p2: 0 };
               st.turnStartedAt = Date.now();
               st.openingResult = {
-                round: curRound,
+                round: 1,
                 p1Pair: d1,
                 p2Pair: d2,
                 p1Sum: sum1,
@@ -1636,7 +1638,7 @@
                 ts: Date.now()
               };
               st.openingPlayRollSeq = st.rollSeq;
-              st.dice = d1 && starter === "p1" ? d1 : (d2 || [pair[0], pair[1]]);
+              st.dice = starter === "p1" ? d1 : d2;
               st.lastDice = st.dice;
               st.lastMove = `نتيجة القرعة: ${st.players.p1.name} (${d1.join(",")}=${sum1}) × ${st.players.p2.name} (${d2.join(",")}=${sum2}) — يبدأ ${st.players[starter].name}`;
             } else {
@@ -1994,14 +1996,18 @@
           accBtn?.classList.add("hidden");
           decBtn?.classList.add("hidden");
         } else if (st.winner) {
-          banner.classList.remove("hidden");
+          // Win message is displayed over the board to free space for chat/stickers
+          banner.classList.add("hidden");
           const wName = st.players?.[st.winner]?.name || st.winner;
           const isMeWin = st.winner === myRole;
           const isForfeit = st.winReason === "forfeit" || Boolean(st.noRematch);
-          bTitle.textContent = isMeWin ? `مبروك يا ${wName}، أنت الفائز!` : `انتهى الجيم — الفائز: ${wName}`;
-          bSub.textContent = isForfeit
-            ? `الخصم انسحب — الرقعة أُعيدت إلى خانة الزيرو ولا يمكن طلب الإعادة. النتيجة: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2})`
-            : `النتيجة النهائية: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2})`;
+          if (fBanner) {
+            fBanner.classList.remove("hidden");
+            if (fTitle) fTitle.textContent = isMeWin ? `مبروك يا ${wName}، أنت الفائز!` : `انتهى الجيم — الفائز: ${wName}`;
+            if (fSub) fSub.textContent = isForfeit
+              ? `الخصم انسحب — الرقعة أُعيدت إلى خانة الزيرو. النتيجة: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2})`
+              : `النتيجة النهائية: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2})`;
+          }
           contBtn?.classList.add("hidden");
           const rm = st.rematch || {};
           if (isForfeit) {
@@ -2165,14 +2171,15 @@
         st.roundWinner = enemy;
         st.rewardPoints = ROUND_FORFEIT_PTS;
         st.continueVotes = { p1: false, p2: false };
+        st.forfeitPending = { forfeiter: myRole, recipient: enemy, ts: Date.now() };
         if (scores[enemy] >= FORFEIT_POINTS) {
           st.winner = enemy;
           st.phase = "finished";
           st.status = "finished";
-          st.lastMove = `أنهى ${st.players?.[myRole]?.name || myRole} الدور (+15 للخصم) — فوز ${st.players?.[enemy]?.name || enemy} بالجيم (${scores.p1} - ${scores.p2})`;
+          st.lastMove = `انسحب ${st.players?.[myRole]?.name || myRole} (+15 للخصم) — فوز ${st.players?.[enemy]?.name || enemy} بالجيم (${scores.p1} - ${scores.p2})`;
         } else {
           st.phase = "round_over";
-          st.lastMove = `أنهى ${st.players?.[myRole]?.name || myRole} الدور — احتُسبت 15 نقطة لـ ${st.players?.[enemy]?.name || enemy} (${scores.p1}/${scores.p2}) — اضغط (هنكمل)`;
+          st.lastMove = `انسحب ${st.players?.[myRole]?.name || myRole} — احتُسبت 15 نقطة لـ ${st.players?.[enemy]?.name || enemy} (${scores.p1}/${scores.p2}) — اضغط (هنكمل)`;
         }
         return st;
       });
