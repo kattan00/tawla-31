@@ -119,8 +119,46 @@
     .pip-behind { color: #fbbf24; border-color: #f59e0b; }
 
     .board-frame {
+      position: relative;
       background: linear-gradient(160deg, #6e3f1e, #43220d);
       padding: 11px; border-radius: 14px; border: 3px solid #8b5a2b;
+    }
+    .board-toast {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 20;
+      pointer-events: none;
+      max-width: 86%;
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid #38bdf8;
+      box-shadow: 0 12px 30px rgba(0,0,0,.6);
+      border-radius: 14px;
+      padding: 10px 18px;
+      font-size: 16px;
+      font-weight: 900;
+      color: #f8fafc;
+      text-align: center;
+      animation: toastPop 5s ease forwards;
+    }
+    .board-toast.sticker-mode {
+      border-color: #fbbf24;
+      padding: 12px 22px;
+      font-size: 20px;
+    }
+    .board-toast .sticker-glyph {
+      display: block;
+      font-size: 52px;
+      line-height: 1.1;
+      margin-top: 4px;
+    }
+    @keyframes toastPop {
+      0%   { opacity: 0; transform: translate(-50%, -42%) scale(0.88); }
+      10%  { opacity: 1; transform: translate(-50%, -50%) scale(1.03); }
+      16%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      82%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -58%) scale(0.95); }
     }
     .board-inner {
       direction: ltr; position: relative; display: grid;
@@ -306,6 +344,7 @@
     </div>
 
     <div class="board-frame">
+      <div id="boardToast" class="board-toast hidden"></div>
       <div class="board-inner">
         <div class="half">
           <div id="topLeft" class="half-row"></div>
@@ -331,12 +370,12 @@
       <div class="panel-title">💬 رسائل سريعة</div>
       <div id="chatChips" class="chat-chips"></div>
       <div id="stickerRow" class="sticker-row"></div>
-      <div id="chatToast" class="chat-toast hidden"></div>
+      <div id="chatToast" class="chat-toast hidden" style="display:none;"></div>
     </div>
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">تصميم وتطوير: أحمد القطان</div>
+    <div class="dev-footer">أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -377,7 +416,7 @@
 
     const QUICK_MESSAGES = [
       "حريف", "ما بتعرفش تلعب", "ما تخلص يا عم", "شكرا",
-      "آسف", "ولا يهك", "رحنا في داهية", "ورينا الشطارة"
+      "آسف", "ولا يهمك","سامح يا سامح" , "رحنا في داهية", "ورينا الشطارة"
     ];
 
     let roomId = "";
@@ -395,6 +434,8 @@
     let localSelectedStep = null;
     let localSelectedTurnId = -1;
     let chatUnsub = null;
+    let boardToastTimer = null;
+    let lastChatSig = "";
     let roomUnsub = null;
     let enemyPresenceUnsub = null;
 
@@ -705,15 +746,32 @@
     }
     function watchRoomChat(rId) {
       if (chatUnsub) chatUnsub();
+      lastChatSig = "";
       chatUnsub = onValue(ref(db, `rooms/${rId}/chat`), (snap) => {
-        const toast = document.getElementById("chatToast");
-        if (!toast) return;
-        if (!snap.exists()) { toast.classList.add("hidden"); return; }
+        const bToast = document.getElementById("boardToast");
+        if (!bToast) return;
+        if (!snap.exists()) { bToast.classList.add("hidden"); return; }
         const c = snap.val();
         if (!c?.text) return;
+        const sig = `${c.ts || 0}:${c.from || ""}:${c.text}`;
+        if (sig === lastChatSig) return;
+        lastChatSig = sig;
+        if (c.ts && (Date.now() - Number(c.ts) > 7000)) return;
+
         const who = c.from === myRole ? "أنت" : (c.sender || "الخصم");
-        toast.innerHTML = c.isSticker ? `💬 ${who}: <span style="font-size:24px;vertical-align:middle;">${c.text}</span>` : `💬 ${who}: ${c.text}`;
-        toast.classList.remove("hidden");
+        bToast.classList.remove("hidden", "sticker-mode");
+        void bToast.offsetWidth;
+        if (c.isSticker) {
+          bToast.classList.add("sticker-mode");
+          bToast.innerHTML = `<div style="font-size:12px;color:#fbbf24;">${who}</div><span class="sticker-glyph">${c.text}</span>`;
+        } else {
+          bToast.innerHTML = `<div style="font-size:12px;color:#38bdf8;margin-bottom:2px;">${who}</div><div>${c.text}</div>`;
+        }
+        clearTimeout(boardToastTimer);
+        boardToastTimer = setTimeout(() => {
+          bToast.classList.add("hidden");
+          bToast.classList.remove("sticker-mode");
+        }, 5000);
       });
     }
 
