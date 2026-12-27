@@ -633,6 +633,14 @@
       } catch {}
     }
 
+    function requestGameFullscreen() {
+      try {
+        const el = document.querySelector(".box") || document.documentElement;
+        if (document.fullscreenElement) return;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+        if (req) req.call(el).catch(() => {});
+      } catch {}
+    }
     function getGuestSessionId() {
       let sid = sessionStorage.getItem("t31_guest_sid");
       if (!sid) {
@@ -731,7 +739,7 @@
 
     function createFreshState(status = "waiting") {
       return {
-        status, phase: "opening_roll", openingLocked: false, openingRound: 1,
+        status, isPrivate: false, phase: "opening_roll", openingLocked: false, openingRound: 1,
         openingDecided: false, openingRoundRolls: {},
         openingRolls: { p1: null, p2: null }, openingDice: { p1: null, p2: null }, openingSeq: 0, openingLastActor: null, openingResult: null, openingPlayRollSeq: 0,
         lastTie: null, turn: "p1", turnId: 0, turnStartedAt: 0,
@@ -756,18 +764,23 @@
         roomId = targetRoomId;
         if (!myRole) myRole = "p1";
         const st = createFreshState("waiting");
-        const sid = getGuestSessionId();
+        st.isPrivate = true;
+        const sid = (myAuthType === "google" && myGoogleUid) ? `google_${myGoogleUid}` : getGuestSessionId();
+        const myName = currentState?.players?.[myRole || "p1"]?.name || (myAuthType === "google" ? "لاعب جوجل" : getGuestName());
+        const myPhoto = currentState?.players?.[myRole || "p1"]?.photo || GUEST_AVATAR;
+        const myXp = Number(currentState?.players?.[myRole || "p1"]?.xp || 0);
         st.players.p1 = {
-          name: getGuestName(),
-          email: "",
-          uid: "",
+          name: myName,
+          email: currentState?.players?.[myRole || "p1"]?.email || "",
+          uid: myGoogleUid || "",
           key: sid,
-          xp: 0,
-          authType: "guest",
-          photo: GUEST_AVATAR,
-          persistXp: false
+          xp: myXp,
+          authType: myAuthType || "guest",
+          photo: myPhoto,
+          persistXp: myAuthType === "google"
         };
         await set(ref(db, `rooms/${targetRoomId}`), st).catch(() => {});
+        await removeFromMatchQueue(sid);
         document.getElementById("lobbyPanel")?.classList.add("hidden");
         document.getElementById("newMatchBtn")?.classList.remove("hidden");
         document.getElementById("chatBox")?.classList.remove("hidden");
@@ -808,6 +821,11 @@
           copied = document.execCommand("copy");
           document.body.removeChild(ta);
         } catch {}
+      }
+      if (targetRoomId && myRole === "p1") {
+        await update(ref(db, `rooms/${targetRoomId}`), { isPrivate: true }).catch(() => {});
+        const pKey = currentState?.players?.p1?.key || sanitizeKey(currentState?.players?.p1?.name || "");
+        if (pKey) await removeFromMatchQueue(pKey);
       }
       const box = document.getElementById("inviteLinkBox");
       const inp = document.getElementById("inviteLinkInput");
@@ -923,13 +941,15 @@
         if (!snap.exists()) return null;
         const now = Date.now();
         const entries = Object.entries(snap.val() || {})
-          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && (now - (item.ts || 0) <= 25000))
+          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && !item.isPrivate && (now - (item.ts || 0) <= 25000))
           .sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
 
         for (const [entryKey, item] of entries) {
           let claimed = null;
+          const roomSnap = await get(ref(db, `rooms/${item.roomId}/isPrivate`)).catch(() => null);
+          if (roomSnap && roomSnap.exists() && roomSnap.val() === true) continue;
           await runTransaction(ref(db, `matchmaking/waiting/${entryKey}`), (cur) => {
-            if (!cur || cur.claimedBy) return cur;
+            if (!cur || cur.claimedBy || cur.isPrivate) return cur;
             if (now - (cur.ts || 0) > 25000) return null;
             claimed = cur.roomId;
             return null;
@@ -1047,6 +1067,7 @@
             return st;
           }
           if (!st.players?.p2) {
+            if (st.isPrivate && !invite) return st;
             if (k1 && k1 === playerObj.key) return st;
             roleAssigned = "p2";
             st.players = { ...(st.players || {}), p2: playerObj };
@@ -1090,6 +1111,7 @@
       watchRoomChat(roomId);
       setupPresence(roomId, myRole);
 
+      requestGameFullscreen();
       if (roomUnsub) roomUnsub();
       roomUnsub = onValue(ref(db, `rooms/${roomId}`), (snap) => {
         if (!snap.exists()) return;
@@ -1474,18 +1496,18 @@
             if (currentRound !== expectedRound) return st;
 
             const roundKey = `r${currentRound}`;
-            const roundMap = { ...(st.openingRoundRolls || {}) };
-            const existingRound = roundMap[roundKey] || {};
+            const roundMap = { [roundKey]: { ...(st.openingRoundRolls?.[roundKey] || {}) } };
+            const existingRound = roundMap[roundKey];
 
             const rolls = {
-              p1: (existingRound.p1 !== undefined && existingRound.p1 !== null) ? Number(existingRound.p1) : null,
-              p2: (existingRound.p2 !== undefined && existingRound.p2 !== null) ? Number(existingRound.p2) : null
+              p1: (typeof existingRound.p1 === "number" && !Number.isNaN(existingRound.p1)) ? existingRound.p1 : null,
+              p2: (typeof existingRound.p2 === "number" && !Number.isNaN(existingRound.p2)) ? existingRound.p2 : null
             };
             if (rolls[myRole] !== null) return st;
             rolls[myRole] = mySum;
 
-            const roundDiceMap = { ...(st.openingRoundDice || {}) };
-            const existingDiceRound = roundDiceMap[roundKey] || {};
+            const roundDiceMap = { [roundKey]: { ...(st.openingRoundDice?.[roundKey] || {}) } };
+            const existingDiceRound = roundDiceMap[roundKey];
             const od = {
               p1: Array.isArray(existingDiceRound.p1) && existingDiceRound.p1.length === 2 ? existingDiceRound.p1 : null,
               p2: Array.isArray(existingDiceRound.p2) && existingDiceRound.p2.length === 2 ? existingDiceRound.p2 : null
@@ -1505,7 +1527,6 @@
             st.rollSeq = (st.rollSeq || 0) + 1;
             st.turnStartedAt = 0;
 
-            // Ensure both players have distinct, valid round entries before deciding starter
             const bothDone = (
               typeof rolls.p1 === "number" && !Number.isNaN(rolls.p1) &&
               typeof rolls.p2 === "number" && !Number.isNaN(rolls.p2) &&
@@ -1517,11 +1538,10 @@
                 const nextRound = currentRound + 1;
                 st.lastTie = { round: currentRound, p1: rolls.p1, p2: rolls.p2 };
                 st.openingRound = nextRound;
-                st.openingRoundRolls = { ...roundMap, [`r${nextRound}`]: { p1: null, p2: null } };
-                st.openingRoundDice = { ...roundDiceMap, [`r${nextRound}`]: { p1: null, p2: null } };
+                st.openingRoundRolls = { [`r${nextRound}`]: { p1: null, p2: null } };
+                st.openingRoundDice = { [`r${nextRound}`]: { p1: null, p2: null } };
                 st.openingRolls = { p1: null, p2: null };
                 st.openingDice = { p1: null, p2: null };
-          st.openingRoundDice = {};
                 st.openingDecided = false;
                 st.openingLocked = false;
                 st.phase = "opening_roll";
@@ -1541,17 +1561,17 @@
               st.turnStartedAt = Date.now();
               st.openingResult = {
                 round: currentRound,
-                p1Pair: od.p1 || [0, 0],
-                p2Pair: od.p2 || [0, 0],
+                p1Pair: od.p1,
+                p2Pair: od.p2,
                 p1Sum: rolls.p1,
                 p2Sum: rolls.p2,
                 starter,
                 ts: Date.now()
               };
               st.openingPlayRollSeq = st.rollSeq;
-              st.dice = od[starter] || [pair[0], pair[1]];
-              st.lastDice = od[starter] || [pair[0], pair[1]];
-              st.lastMove = `نتيجة القرعة: ${st.players.p1.name} (${(od.p1||[]).join(",")}=${rolls.p1}) × ${st.players.p2.name} (${(od.p2||[]).join(",")}=${rolls.p2}) — يبدأ ${st.players[starter].name}`;
+              st.dice = od[starter];
+              st.lastDice = od[starter];
+              st.lastMove = `نتيجة القرعة: ${st.players.p1.name} (${od.p1.join(",")}=${rolls.p1}) × ${st.players.p2.name} (${od.p2.join(",")}=${rolls.p2}) — يبدأ ${st.players[starter].name}`;
             } else {
               st.openingDecided = false;
               st.openingLocked = false;
@@ -1956,22 +1976,25 @@
         const votes = { ...(st.continueVotes || { p1: false, p2: false }), [myRole]: true };
         st.continueVotes = votes;
         if (votes.p1 && votes.p2) {
+          const prevWinner = (st.roundWinner === "p1" || st.roundWinner === "p2") ? st.roundWinner : st.turn;
           st.pieces = initialPieces();
           st.remainingDice = [];
           st.roundNumber = (st.roundNumber || 1) + 1;
           st.roundWinner = null;
           st.continueVotes = { p1: false, p2: false };
-          st.phase = "opening_roll";
-          st.openingDecided = false;
+          st.phase = "roll";
+          st.turn = prevWinner;
+          st.turnId = (st.turnId || 0) + 1;
+          st.openingDecided = true;
+          st.openingLocked = true;
           st.openingRoundRolls = {};
-          st.openingLocked = false;
-st.openingRound = (st.openingRound || 1) + 1;
+          st.openingRoundDice = {};
           st.openingRolls = { p1: null, p2: null };
           st.openingDice = { p1: null, p2: null };
-          st.openingRoundDice = {};
           st.lastTie = null;
-          st.turnStartedAt = 0;
-          st.lastMove = `بدأ الدور رقم ${st.roundNumber} — ارميا القرعة`;
+          st.missedTurns = { p1: 0, p2: 0 };
+          st.turnStartedAt = Date.now();
+          st.lastMove = `بدأ الدور رقم ${st.roundNumber} — يبدأ ${st.players?.[prevWinner]?.name || prevWinner} (الفائز بالدور السابق) بدون قرعة`;
         }
         return st;
       });
