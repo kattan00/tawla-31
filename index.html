@@ -227,7 +227,6 @@
     </div>
 
     <div id="lobbyPanel" class="row">
-      <input id="guestNameInput" placeholder="اسمك (اختياري — يُولّد تلقائياً لو تُرك فارغاً)" maxlength="24" />
       <button class="sec" onclick="quickPlayGuest()">دخول سريع</button>
       <button class="google" onclick="loginWithGoogle()">دخول بحساب جوجل</button>
     </div>
@@ -483,9 +482,6 @@
     }
 
     function getGuestName() {
-      const inp = document.getElementById("guestNameInput");
-      const typed = (inp?.value || "").trim();
-      if (typed) return typed;
       const sid = getGuestSessionId();
       const code = sid.split("_").pop();
       return `ضيف ${code}`;
@@ -673,61 +669,24 @@
     }
 
     async function findWaitingRoom(myKey = "") {
-      const dbg = document.getElementById("debugLog");
-      const now = Date.now();
-      const isValidCandidate = (roomKey, r) => {
-        if (!roomKey || !r || r.winner || r.status === "finished") return false;
-        const p1 = r.players?.p1, p2 = r.players?.p2;
-        const oneSlotOpen = (p1 && !p2) || (!p1 && p2);
-        if (!oneSlotOpen) return false;
-        const presentRole = p1 ? "p1" : "p2";
-        const pres = r.presence?.[presentRole];
-        if (pres && pres.online === false && pres.ts && (now - pres.ts < 300000)) return false;
-        if (pres && pres.ts && (now - pres.ts > 180000)) return false;
-        const existingKey = (p1 || p2)?.key || sanitizeKey((p1 || p2)?.name || "");
-        if (myKey && existingKey === myKey) return false;
-        return true;
-      };
-
-      // 1) Try /waiting queue (works even if /rooms collection read is restricted)
-      try {
-        const wSnap = await get(ref(db, "waiting"));
-        if (wSnap.exists()) {
-          const wEntries = Object.entries(wSnap.val())
-            .sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0));
-          for (const [rKey, meta] of wEntries) {
-            if (!rKey || !meta || (now - (meta.ts || 0) > 180000)) continue;
-            if (myKey && meta.key && meta.key === myKey) continue;
-            const rSnap = await get(ref(db, `rooms/${rKey}`)).catch(() => null);
-            if (rSnap && rSnap.exists() && isValidCandidate(rKey, rSnap.val())) {
-              if (dbg) dbg.textContent = `تم العثور على غرفة منتظرة عبر قائمة الانتظار: ${rKey}`;
-              return rKey;
-            }
-          }
-        }
-      } catch {}
-
-      // 2) Fallback: scan /rooms if allowed by rules
       try {
         const snap = await get(ref(db, "rooms"));
-        if (!snap.exists()) {
-          if (dbg) dbg.textContent = "لا توجد غرف منتظرة حالياً — سيتم إنشاء غرفة جديدة.";
-          return null;
-        }
-        const entries = Object.entries(snap.val()).sort((a, b) => {
-          const ta = Math.max(a[1]?.presence?.p1?.ts || 0, a[1]?.presence?.p2?.ts || 0, a[1]?.turnStartedAt || 0);
-          const tb = Math.max(b[1]?.presence?.p1?.ts || 0, b[1]?.presence?.p2?.ts || 0, b[1]?.turnStartedAt || 0);
-          return tb - ta;
+        if (!snap.exists()) return null;
+        const now = Date.now();
+        const found = Object.entries(snap.val()).find(([, r]) => {
+          if (!r || r.winner || r.status !== "waiting") return false;
+          const p1 = r.players?.p1, p2 = r.players?.p2;
+          const oneSlotOpen = (p1 && !p2) || (!p1 && p2);
+          if (!oneSlotOpen) return false;
+          const presentRole = p1 ? "p1" : "p2";
+          const pres = r.presence?.[presentRole];
+          if (pres && (pres.online === false || (now - (pres.ts || 0) > 20000))) return false;
+          const existingKey = (p1 || p2)?.key || sanitizeKey((p1 || p2)?.name || "");
+          if (myKey && existingKey === myKey) return false;
+          return true;
         });
-        const found = entries.find(([rKey, r]) => isValidCandidate(rKey, r));
-        if (dbg) {
-          dbg.textContent = found
-            ? `تم العثور على غرفة منتظرة: ${found[0]} (إجمالي الغرف: ${entries.length})`
-            : `لم يُعثر على غرفة منتظرة من بين ${entries.length} غرفة — سيتم إنشاء غرفة جديدة.`;
-        }
         return found ? found[0] : null;
-      } catch (e) {
-        if (dbg) dbg.textContent = `تعذر قراءة الغرف (استخدم رابط دعوة صديق): ${e?.message || e}`;
+      } catch {
         return null;
       }
     }
@@ -776,7 +735,6 @@
         const st = createFreshState("waiting");
         st.players.p1 = playerObj;
         await set(ref(db, `rooms/${targetRoom}`), st);
-        await set(ref(db, `waiting/${targetRoom}`), { key: playerObj.key, role: "p1", ts: Date.now() }).catch(() => {});
       } else {
         let roleAssigned = "";
         await runTransaction(ref(db, `rooms/${targetRoom}`), (st) => {
@@ -812,7 +770,6 @@
           await set(ref(db, `rooms/${targetRoom}`), f);
         }
         myRole = roleAssigned;
-        await set(ref(db, `waiting/${targetRoom}`), null).catch(() => {});
       }
 
       roomId = targetRoom;
@@ -842,12 +799,7 @@
       writeAlive();
       onDisconnect(myPres).set({ online: false, ts: Date.now() });
       clearInterval(heartbeatTimer);
-      heartbeatTimer = setInterval(() => {
-        writeAlive();
-        if (currentState && (!currentState.players?.p1 || !currentState.players?.p2) && !currentState.winner) {
-          set(ref(db, `waiting/${rId}`), { key: currentState.players?.[role]?.key || "", role, ts: Date.now() }).catch(() => {});
-        }
-      }, 4000);
+      heartbeatTimer = setInterval(writeAlive, 4000);
       window.addEventListener("pagehide", () => set(myPres, { online: false, ts: Date.now() }).catch(() => {}));
 
       if (enemyPresenceUnsub) enemyPresenceUnsub();
@@ -1684,7 +1636,6 @@
       if (enemyPresenceUnsub) { enemyPresenceUnsub(); enemyPresenceUnsub = null; }
       if (roomId && myRole) {
         set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
-        set(ref(db, `waiting/${roomId}`), null).catch(() => {});
       }
       try {
         const url = new URL(location.href);
