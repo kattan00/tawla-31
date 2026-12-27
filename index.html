@@ -22,13 +22,23 @@
       box-shadow: 0 14px 36px rgba(0,0,0,.45);
     }
     .box:fullscreen, .box:-webkit-full-screen {
-      max-width: 100%;
-      width: 100%;
-      height: 100dvh;
+      max-width: 520px;
+      width: min(520px, 96vw);
+      height: auto;
+      max-height: 96dvh;
+      margin: auto;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
-      border-radius: 0;
-      padding: 8px 10px 24px;
+      border-radius: 16px;
+      padding: 12px 14px 20px;
+    }
+    body:has(.box:fullscreen), body:has(.box:-webkit-full-screen) {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      background: #020617;
+      padding: 10px;
     }
     h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
     .game-icon {
@@ -81,10 +91,11 @@
     .p-card.active-turn { border-color: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.45); }
     .avatar-wrap { position: relative; flex-shrink: 0; }
     .me-badge {
-      position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%);
-      background: #38bdf8; color: #082f49; font-size: 9px; font-weight: 900;
-      padding: 0 5px; border-radius: 999px; white-space: nowrap;
+      position: absolute; bottom: -3px; left: 50%; transform: translateX(-50%);
+      background: #38bdf8; color: #082f49; font-size: 8.5px; font-weight: 900;
+      padding: 0 5px; border-radius: 999px; white-space: nowrap; z-index: 2;
     }
+    .p-card > div:last-child { min-width: 0; }
     .speech-bubble {
       position: absolute; top: -10px; inset-inline-end: 8px; z-index: 30;
       background: #fef08a; color: #1e1b08; border: 1.5px solid #ca8a04;
@@ -1185,7 +1196,7 @@
       writeAlive();
       onDisconnect(myPres).set({ online: false, ts: Date.now() });
       clearInterval(heartbeatTimer);
-      heartbeatTimer = setInterval(writeAlive, 4000);
+      heartbeatTimer = setInterval(writeAlive, 2500);
       window.addEventListener("pagehide", () => set(myPres, { online: false, ts: Date.now() }).catch(() => {}));
 
       const markOffline = () => {
@@ -1209,11 +1220,11 @@
       const roomJoinedAt = Date.now();
       const triggerForfeitIfEnemyGone = async (p) => {
         if (!currentState || currentState.winner) return;
-        if (Date.now() - roomJoinedAt < 15000) return;
+        if (Date.now() - roomJoinedAt < 6000) return;
         const bothExist = Boolean(currentState.players?.p1 && currentState.players?.p2);
         if (!bothExist) return;
         if (!p || p.ts === undefined) return;
-        const stale = (p.online === false && (Date.now() - (p.ts || 0) > 45000)) || (Date.now() - (p.ts || 0) > 90000);
+        const stale = (p.online === false && (Date.now() - (p.ts || 0) > 8000)) || (Date.now() - (p.ts || 0) > 18000);
         if (!stale) return;
         await runTransaction(ref(db, `rooms/${rId}`), (st) => {
           if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
@@ -1548,57 +1559,50 @@
         const pair = rollPairFair();
         const mySum = pair[0] + pair[1];
         try {
+          const roundKey = `r${expectedRound}`;
+          // Step 1: Write this player's own opening roll to an isolated node (avoids cross-player transaction aborts)
+          await set(ref(db, `rooms/${roomId}/opening/${roundKey}/${myRole}`), {
+            dice: [pair[0], pair[1]],
+            sum: mySum,
+            ts: Date.now()
+          });
+
+          // Step 2: Coordinate room state & decide starter once both rolls for roundKey exist
           const txRes = await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-            if (!st || st.winner || st.phase !== "opening_roll" || st.openingDecided || st.openingLocked) return st;
+            if (!st || st.winner || st.openingDecided || st.openingLocked) return st;
             if (!st.players?.p1 || !st.players?.p2) return st;
-            const currentRound = Number(st.openingRound || 1);
-            if (currentRound !== expectedRound) return st;
+            const curRound = Number(st.openingRound || 1);
+            const rk = `r${curRound}`;
+            const opMap = st.opening?.[rk] || {};
+            const r1 = opMap.p1 || st.openingRoundRolls?.[rk]?.p1;
+            const r2 = opMap.p2 || st.openingRoundRolls?.[rk]?.p2;
 
-            const roundKey = `r${currentRound}`;
-            const roundMap = { [roundKey]: { ...(st.openingRoundRolls?.[roundKey] || {}) } };
-            const existingRound = roundMap[roundKey];
+            const sum1 = (typeof r1 === "object" && r1) ? Number(r1.sum) : (typeof r1 === "number" ? r1 : null);
+            const sum2 = (typeof r2 === "object" && r2) ? Number(r2.sum) : (typeof r2 === "number" ? r2 : null);
+            const d1 = (typeof r1 === "object" && Array.isArray(r1.dice)) ? r1.dice : (st.openingRoundDice?.[rk]?.p1 || null);
+            const d2 = (typeof r2 === "object" && Array.isArray(r2.dice)) ? r2.dice : (st.openingRoundDice?.[rk]?.p2 || null);
 
-            const rolls = {
-              p1: (typeof existingRound.p1 === "number" && !Number.isNaN(existingRound.p1)) ? existingRound.p1 : null,
-              p2: (typeof existingRound.p2 === "number" && !Number.isNaN(existingRound.p2)) ? existingRound.p2 : null
-            };
-            if (rolls[myRole] !== null) return st;
-            rolls[myRole] = mySum;
-
-            const roundDiceMap = { [roundKey]: { ...(st.openingRoundDice?.[roundKey] || {}) } };
-            const existingDiceRound = roundDiceMap[roundKey];
-            const od = {
-              p1: Array.isArray(existingDiceRound.p1) && existingDiceRound.p1.length === 2 ? existingDiceRound.p1 : null,
-              p2: Array.isArray(existingDiceRound.p2) && existingDiceRound.p2.length === 2 ? existingDiceRound.p2 : null
-            };
-            od[myRole] = [pair[0], pair[1]];
-
-            roundMap[roundKey] = { p1: rolls.p1, p2: rolls.p2 };
-            roundDiceMap[roundKey] = { p1: od.p1, p2: od.p2 };
-            st.openingRoundRolls = roundMap;
-            st.openingRoundDice = roundDiceMap;
-            st.openingRolls = { p1: rolls.p1, p2: rolls.p2 };
-            st.openingDice = { p1: od.p1, p2: od.p2 };
+            st.openingRoundRolls = { ...(st.openingRoundRolls || {}), [rk]: { p1: sum1, p2: sum2 } };
+            st.openingRoundDice = { ...(st.openingRoundDice || {}), [rk]: { p1: d1, p2: d2 } };
+            st.openingRolls = { p1: sum1, p2: sum2 };
+            st.openingDice = { p1: d1, p2: d2 };
             st.openingSeq = (st.openingSeq || 0) + 1;
             st.openingLastActor = myRole;
             st.dice = [pair[0], pair[1]];
             st.lastDice = [pair[0], pair[1]];
             st.rollSeq = (st.rollSeq || 0) + 1;
-            st.turnStartedAt = 0;
 
             const bothDone = (
-              typeof rolls.p1 === "number" && !Number.isNaN(rolls.p1) &&
-              typeof rolls.p2 === "number" && !Number.isNaN(rolls.p2) &&
-              Array.isArray(od.p1) && od.p1.length === 2 &&
-              Array.isArray(od.p2) && od.p2.length === 2
+              typeof sum1 === "number" && !Number.isNaN(sum1) &&
+              typeof sum2 === "number" && !Number.isNaN(sum2) &&
+              Array.isArray(d1) && d1.length === 2 &&
+              Array.isArray(d2) && d2.length === 2
             );
             if (bothDone) {
-              if (rolls.p1 === rolls.p2) {
-                const nextRound = currentRound + 1;
-                st.lastTie = { round: currentRound, p1: rolls.p1, p2: rolls.p2 };
+              if (sum1 === sum2) {
+                const nextRound = curRound + 1;
+                st.lastTie = { round: curRound, p1: sum1, p2: sum2 };
                 st.openingRound = nextRound;
-                st.openingRoundRolls = { [`r${nextRound}`]: { p1: null, p2: null } };
-                st.openingRoundDice = { [`r${nextRound}`]: { p1: null, p2: null } };
                 st.openingRolls = { p1: null, p2: null };
                 st.openingDice = { p1: null, p2: null };
                 st.openingDecided = false;
@@ -1608,10 +1612,10 @@
                 st.status = "playing";
                 st.turnStartedAt = 0;
                 st.remainingDice = [];
-                st.lastMove = `تعادل في القرعة (جولة ${currentRound}: ${rolls.p1} - ${rolls.p2}) — ارميا من جديد`;
+                st.lastMove = `تعادل في القرعة (جولة ${curRound}: ${sum1} - ${sum2}) — ارميا من جديد`;
                 return st;
               }
-              const starter = rolls.p1 > rolls.p2 ? "p1" : "p2";
+              const starter = sum1 > sum2 ? "p1" : "p2";
               st.lastTie = null;
               st.openingDecided = true;
               st.openingLocked = true;
@@ -1623,18 +1627,18 @@
               st.missedTurns = { p1: 0, p2: 0 };
               st.turnStartedAt = Date.now();
               st.openingResult = {
-                round: currentRound,
-                p1Pair: od.p1,
-                p2Pair: od.p2,
-                p1Sum: rolls.p1,
-                p2Sum: rolls.p2,
+                round: curRound,
+                p1Pair: d1,
+                p2Pair: d2,
+                p1Sum: sum1,
+                p2Sum: sum2,
                 starter,
                 ts: Date.now()
               };
               st.openingPlayRollSeq = st.rollSeq;
-              st.dice = od[starter];
-              st.lastDice = od[starter];
-              st.lastMove = `نتيجة القرعة: ${st.players.p1.name} (${od.p1.join(",")}=${rolls.p1}) × ${st.players.p2.name} (${od.p2.join(",")}=${rolls.p2}) — يبدأ ${st.players[starter].name}`;
+              st.dice = d1 && starter === "p1" ? d1 : (d2 || [pair[0], pair[1]]);
+              st.lastDice = st.dice;
+              st.lastMove = `نتيجة القرعة: ${st.players.p1.name} (${d1.join(",")}=${sum1}) × ${st.players.p2.name} (${d2.join(",")}=${sum2}) — يبدأ ${st.players[starter].name}`;
             } else {
               st.openingDecided = false;
               st.openingLocked = false;
@@ -1926,8 +1930,15 @@
         rollBtn.disabled = true; strip?.classList.remove("my-turn");
       } else if (st.phase === "opening_roll" || !st.openingDecided) {
         const curRKey = `r${Number(st.openingRound || 1)}`;
-        const r = st.openingRoundRolls?.[curRKey] || {};
-        const od = st.openingRoundDice?.[curRKey] || {};
+        const opNode = st.opening?.[curRKey] || {};
+        const r = {
+          p1: opNode.p1?.sum ?? st.openingRoundRolls?.[curRKey]?.p1 ?? null,
+          p2: opNode.p2?.sum ?? st.openingRoundRolls?.[curRKey]?.p2 ?? null
+        };
+        const od = {
+          p1: opNode.p1?.dice ?? st.openingRoundDice?.[curRKey]?.p1 ?? null,
+          p2: opNode.p2?.dice ?? st.openingRoundDice?.[curRKey]?.p2 ?? null
+        };
         const myRoll = myRole ? r[myRole] : null;
         const fmt = (role) => {
           const val = r[role];
@@ -2272,7 +2283,7 @@
         if (!snap.exists()) return;
         const p = snap.val();
         if (!p || p.ts === undefined) return;
-        const stale = (p.online === false && (Date.now() - (p.ts || 0) > 45000)) || (Date.now() - (p.ts || 0) > 90000);
+        const stale = (p.online === false && (Date.now() - (p.ts || 0) > 8000)) || (Date.now() - (p.ts || 0) > 18000);
         if (!stale) return;
         await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
           if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
@@ -2302,6 +2313,7 @@
     }
     window.addEventListener("resize", lockPortraitMode);
     window.addEventListener("orientationchange", lockPortraitMode);
+    render(createFreshState("waiting"));
     lockPortraitMode();
   </script>
 </body>
