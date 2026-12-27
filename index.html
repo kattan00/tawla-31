@@ -120,6 +120,8 @@
 
     .board-frame {
       position: relative;
+      flex-shrink: 0;
+      touch-action: manipulation;
       background: linear-gradient(160deg, #6e3f1e, #43220d);
       padding: 11px; border-radius: 14px; border: 3px solid #8b5a2b;
     }
@@ -163,13 +165,14 @@
     .board-inner {
       direction: ltr; position: relative; display: grid;
       grid-template-columns: 1fr 18px 1fr; background: #c79356;
-      border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden; height: 390px;
+      border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden;
+      height: 390px; min-height: 390px; max-height: 390px;
     }
     @media (max-width: 600px) {
       body { padding: 8px; }
       .box { padding: 10px; }
       .board-frame { padding: 7px; }
-      .board-inner { height: 310px; grid-template-columns: 1fr 14px 1fr; }
+      .board-inner { height: 310px; min-height: 310px; max-height: 310px; grid-template-columns: 1fr 14px 1fr; }
       .checker { width: 23px; height: 23px; font-size: 9.5px; }
       .pt.top .checker { margin-top: -10px; }
       .pt.bot .checker { margin-bottom: -10px; }
@@ -186,8 +189,8 @@
       .pip { width: 4.5px; height: 4.5px; }
     }
     .bar { background: linear-gradient(90deg, #4b2810, #6d3d1b, #4b2810); border-inline: 2px solid #331909; }
-    .half { display: grid; grid-template-rows: 1fr 1fr; }
-    .half-row { display: grid; grid-template-columns: repeat(6, 1fr); height: 100%; }
+    .half { display: grid; grid-template-rows: 50% 50%; height: 100%; overflow: hidden; }
+    .half-row { display: grid; grid-template-columns: repeat(6, 1fr); height: 100%; overflow: hidden; }
 
     .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; }
     .pt.top { justify-content: flex-start; }
@@ -280,6 +283,7 @@
       </div>
       <div id="inviteLinkBox" class="row hidden" style="width:100%;background:#0f172a;padding:8px;border-radius:8px;border:1px solid #38bdf8;">
         <input id="inviteLinkInput" readonly style="font-size:12px;padding:6px 8px;" />
+        <button id="copyInviteLinkBtn" class="sec" style="font-size:12px;padding:6px 12px;" onclick="copyInviteInput()">نسخ الرابط</button>
         <button class="chip" onclick="document.getElementById('inviteLinkBox').classList.add('hidden')">إغلاق</button>
       </div>
     </div>
@@ -375,7 +379,7 @@
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">أحمد القطان</div>
+    <div class="dev-footer">تصميم وتطوير : أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -416,7 +420,7 @@
 
     const QUICK_MESSAGES = [
       "حريف", "ما بتعرفش تلعب", "ما تخلص يا عم", "شكرا",
-      "آسف", "ولا يهمك","سامح يا سامح" , "رحنا في داهية", "ورينا الشطارة"
+      "آسف", "ولا يهك", "رحنا في داهية", "ورينا الشطارة"
     ];
 
     let roomId = "";
@@ -531,6 +535,48 @@
         osc.connect(g); g.connect(ctx.destination);
         osc.start(t + i * 0.12); osc.stop(t + i * 0.12 + 0.22);
       });
+    }
+    function playMoveSound() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(195, t);
+      osc.frequency.exponentialRampToValueAtTime(72, t + 0.09);
+      g.gain.setValueAtTime(0.22, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      osc.connect(g); g.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.11);
+    }
+    function animateCheckerFlight(fromPt, toPt, role) {
+      try {
+        if (!fromPt || !toPt || fromPt === toPt) return;
+        const boardFrame = document.querySelector(".board-frame");
+        const fromEl = boardFrame?.querySelector(`.pt[data-pt="${fromPt}"] .checker`);
+        const toEl = boardFrame?.querySelector(`.pt[data-pt="${toPt}"]`);
+        if (!boardFrame || !fromEl || !toEl) return;
+        const fRect = fromEl.getBoundingClientRect();
+        const tRect = toEl.getBoundingClientRect();
+        const bRect = boardFrame.getBoundingClientRect();
+        const ghost = document.createElement("div");
+        ghost.className = `checker ${role === "p1" ? "w" : "b"}`;
+        ghost.style.position = "fixed";
+        ghost.style.left = `${fRect.left}px`;
+        ghost.style.top = `${fRect.top}px`;
+        ghost.style.margin = "0";
+        ghost.style.zIndex = "40";
+        ghost.style.pointerEvents = "none";
+        ghost.style.transition = "transform 220ms cubic-bezier(.22,.8,.36,1), opacity 220ms ease";
+        document.body.appendChild(ghost);
+        const dx = (tRect.left + tRect.width / 2 - fRect.width / 2) - fRect.left;
+        const dy = (tRect.top + tRect.height / 2 - fRect.height / 2) - fRect.top;
+        requestAnimationFrame(() => {
+          ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+        });
+        setTimeout(() => { ghost.remove(); }, 250);
+      } catch {}
     }
 
     function getGuestSessionId() {
@@ -715,6 +761,29 @@
       document.getElementById("log").textContent = copied
         ? `تم نسخ رابط دعوة صديق (${targetRoomId}): ${link}`
         : `انسخ رابط الدعوة (${targetRoomId}) من الحقل الظاهر: ${link}`;
+    };
+    window.copyInviteInput = async () => {
+      const inp = document.getElementById("inviteLinkInput");
+      const btn = document.getElementById("copyInviteLinkBtn");
+      if (!inp?.value) return;
+      let ok = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(inp.value);
+          ok = true;
+        }
+      } catch {}
+      if (!ok) {
+        try {
+          inp.focus(); inp.select();
+          ok = document.execCommand("copy");
+        } catch {}
+      }
+      if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = ok ? "تم النسخ ✓" : "حدّد وانسخ";
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      }
     };
 
     function initQuickChat() {
@@ -909,30 +978,52 @@
       heartbeatTimer = setInterval(writeAlive, 4000);
       window.addEventListener("pagehide", () => set(myPres, { online: false, ts: Date.now() }).catch(() => {}));
 
+      const markOffline = () => {
+        try {
+          const payload = JSON.stringify({ online: false, ts: Date.now() });
+          if (navigator.sendBeacon) {
+            // sendBeacon is best-effort; RTDB onDisconnect + set handles standard clients
+          }
+          set(myPres, { online: false, ts: Date.now() }).catch(() => {});
+        } catch {}
+      };
+      window.addEventListener("beforeunload", markOffline);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+          set(myPres, { online: false, ts: Date.now() }).catch(() => {});
+        } else {
+          writeAlive();
+        }
+      });
+
+      const triggerForfeitIfEnemyGone = async (p) => {
+        if (!currentState || currentState.winner) return;
+        const bothExist = Boolean(currentState.players?.p1 && currentState.players?.p2);
+        if (!bothExist) return;
+        const stale = !p || p.online === false || (Date.now() - (p.ts || 0) > 8500);
+        if (!stale) return;
+        await runTransaction(ref(db, `rooms/${rId}`), (st) => {
+          if (!st || st.winner) return st;
+          const scores = {
+            p1: Number(st.matchScores?.p1 || 0),
+            p2: Number(st.matchScores?.p2 || 0)
+          };
+          scores[role] = FORFEIT_POINTS;
+          st.matchScores = scores;
+          st.pieces = initialPieces();
+          st.remainingDice = [];
+          st.noRematch = true;
+          st.rematch = { status: "disabled", requester: null, responder: null };
+          st.winner = role; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
+          st.lastMove = `خروج الخصم — تمت إعادة رص الحجارة في خانة الزيرو وفوز ${st.players?.[role]?.name || role} بـ 31 نقطة (لا يمكن الإعادة)`;
+          return st;
+        });
+      };
+
       if (enemyPresenceUnsub) enemyPresenceUnsub();
       enemyPresenceUnsub = onValue(ref(db, `rooms/${rId}/presence/${enemyOf(role)}`), async (snap) => {
-        if (!snap.exists() || !currentState || currentState.winner) return;
-        const p = snap.val();
-        const bothExist = Boolean(currentState.players?.p1 && currentState.players?.p2);
-        const stale = p.online === false || (Date.now() - (p.ts || 0) > 12000);
-        if (bothExist && stale) {
-          await runTransaction(ref(db, `rooms/${rId}`), (st) => {
-            if (!st || st.winner) return st;
-            const scores = {
-              p1: Number(st.matchScores?.p1 || 0),
-              p2: Number(st.matchScores?.p2 || 0)
-            };
-            scores[role] = FORFEIT_POINTS;
-            st.matchScores = scores;
-            st.pieces = initialPieces();
-            st.remainingDice = [];
-            st.noRematch = true;
-            st.rematch = { status: "disabled", requester: null, responder: null };
-            st.winner = role; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
-            st.lastMove = `خروج الخصم — تمت إعادة رص الحجارة في خانة الزيرو وفوز ${st.players?.[role]?.name || role} بـ 31 نقطة (لا يمكن الإعادة)`;
-            return st;
-          });
-        }
+        if (!snap.exists()) return;
+        await triggerForfeitIfEnemyGone(snap.val());
       });
     }
 
@@ -1018,12 +1109,7 @@
             toShow = odOther;
           }
         } else if (st.phase === "roll") {
-          const or = st.openingResult;
-          const isFreshOpening = or && (Date.now() - (or.ts || 0) < 6000) && ((st.rollSeq || 0) <= (st.openingPlayRollSeq || 0));
-          if (isFreshOpening) {
-            const pair = myRole === "p2" ? or.p2Pair : (myRole === "p1" ? or.p1Pair : or.p2Pair);
-            toShow = Array.isArray(pair) && pair.length === 2 ? pair : (or.p2Pair || or.p1Pair || []);
-          }
+          toShow = [];
         }
       }
       const group = document.querySelector(".dice-group");
@@ -1443,6 +1529,8 @@
             }
             return st;
           });
+          playMoveSound();
+          animateCheckerFlight(stepToPoint(myRole, activeSel), ptId, myRole);
           return;
         }
       }
@@ -1490,6 +1578,7 @@
         const c2 = (st.pieces?.p2 || []).filter((s) => stepToPoint("p2", s) === ptId).length;
         const div = document.createElement("div");
         const isAlt = isTop ? (idx % 2 === 1) : (idx % 2 === 0);
+        div.dataset.pt = String(ptId);
         div.className = "pt " + (isTop ? "top" : "bot") + (isAlt ? " alt" : "") +
           (selPt === ptId ? " selected" : "") + (targets.has(ptId) ? " target" : "");
         const startLabel = (ptId === 1) ? "0 (1)" : (ptId === 24) ? "0 (24)" : `${ptId}`;
@@ -1798,6 +1887,29 @@
       ring.style.strokeDashoffset = String(RING_LEN * (1 - left / TURN_SECONDS));
       if (left === 0 && myRole && currentState.phase !== "opening_roll" && currentState.openingLocked) checkTimerTimeout();
     }, 250);
+    setInterval(async () => {
+      if (!roomId || !myRole || !currentState || currentState.winner) return;
+      if (!currentState.players?.p1 || !currentState.players?.p2) return;
+      try {
+        const snap = await get(ref(db, `rooms/${roomId}/presence/${enemyOf(myRole)}`));
+        const p = snap.exists() ? snap.val() : null;
+        if (!p || p.online === false || (Date.now() - (p.ts || 0) > 10000)) {
+          await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+            if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
+            const scores = { p1: Number(st.matchScores?.p1 || 0), p2: Number(st.matchScores?.p2 || 0) };
+            scores[myRole] = FORFEIT_POINTS;
+            st.matchScores = scores;
+            st.pieces = initialPieces();
+            st.remainingDice = [];
+            st.noRematch = true;
+            st.rematch = { status: "disabled", requester: null, responder: null };
+            st.winner = myRole; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
+            st.lastMove = `خروج الخصم — تمت إعادة رص الحجارة في خانة الزيرو وفوز ${st.players?.[myRole]?.name || myRole} بـ 31 نقطة (لا يمكن الإعادة)`;
+            return st;
+          });
+        }
+      } catch {}
+    }, 3000);
   </script>
 </body>
 </html>
