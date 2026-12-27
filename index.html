@@ -345,16 +345,7 @@
       </div>
     </div>
 
-    <div id="statusStrip" class="status-strip">
-      <div id="statusText">ادخل اللعبة لبدء القرعة</div>
-      <div class="timer-wrap">
-        <svg viewBox="0 0 46 46">
-          <circle class="timer-ring-bg" cx="23" cy="23" r="19" />
-          <circle id="timerRing" class="timer-ring-fg" cx="23" cy="23" r="19" stroke-dasharray="119.38" stroke-dashoffset="0" />
-        </svg>
-        <span id="timerText" class="timer-text">25</span>
-      </div>
-    </div>
+
 
     <div id="roundBanner" class="panel hidden" style="border-color:#22c55e;margin-bottom:10px;">
       <div id="roundBannerTitle" style="font-size:14px;font-weight:900;color:#4ade80;margin-bottom:6px;"></div>
@@ -419,7 +410,7 @@
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">تصميم وتطوير: أحمد القطان</div>
+    <div class="dev-footer">أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -1111,14 +1102,17 @@
         }
       });
 
+      const roomJoinedAt = Date.now();
       const triggerForfeitIfEnemyGone = async (p) => {
         if (!currentState || currentState.winner) return;
+        if (Date.now() - roomJoinedAt < 15000) return;
         const bothExist = Boolean(currentState.players?.p1 && currentState.players?.p2);
         if (!bothExist) return;
-        const stale = !p || p.online === false || (Date.now() - (p.ts || 0) > 22000);
+        if (!p || p.ts === undefined) return;
+        const stale = (p.online === false && (Date.now() - (p.ts || 0) > 12000)) || (Date.now() - (p.ts || 0) > 35000);
         if (!stale) return;
         await runTransaction(ref(db, `rooms/${rId}`), (st) => {
-          if (!st || st.winner) return st;
+          if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
           const scores = {
             p1: Number(st.matchScores?.p1 || 0),
             p2: Number(st.matchScores?.p2 || 0)
@@ -1792,11 +1786,12 @@
       }
 
       const strip = document.getElementById("statusStrip"), text = document.getElementById("statusText"), rollBtn = document.getElementById("rollBtn");
+      const setStatus = (msg) => { if (text) text.textContent = msg; };
       if (st.winner) {
-        text.textContent = `الفائز: ${st.players?.[st.winner]?.name || st.winner} (+${st.rewardPoints || 31} نقطة)`;
+        setStatus(`الفائز: ${st.players?.[st.winner]?.name || st.winner} (+${st.rewardPoints || 31} نقطة)`);
         rollBtn.disabled = true; strip?.classList.remove("my-turn"); awardWinnerIfNeeded(st);
       } else if (!p1 || !p2) {
-        text.textContent = `غرفة ${roomId} — في انتظار اللاعب الثاني`;
+        setStatus(`غرفة ${roomId} — في انتظار اللاعب الثاني`);
         rollBtn.disabled = true; strip?.classList.remove("my-turn");
       } else if (st.phase === "opening_roll") {
         const curRKey = `r${Number(st.openingRound || 1)}`;
@@ -1811,7 +1806,7 @@
           return `${val}${pairStr}`;
         };
         const tieNote = st.lastTie ? ` — تعادل سابق (${st.lastTie.p1}-${st.lastTie.p2})` : "";
-        text.textContent = `قرعة بزهرين (جولة ${st.openingRound || 1}): ${p1.name}: ${fmt("p1")} | ${p2.name}: ${fmt("p2")}${tieNote}`;
+        setStatus(`قرعة بزهرين (جولة ${st.openingRound || 1}): ${p1.name}: ${fmt("p1")} | ${p2.name}: ${fmt("p2")}${tieNote}`);
         const alreadyRolled = (typeof myRoll === "number" && !Number.isNaN(myRoll));
         rollBtn.disabled = !myRole || alreadyRolled;
         rollBtn.textContent = alreadyRolled ? "تم رمي القرعة — بانتظار الخصم" : "رمي القرعة";
@@ -1820,7 +1815,7 @@
       } else {
         const isMine = st.turn === myRole;
         document.getElementById("resetOpeningBtn")?.classList.add("hidden");
-        text.textContent = isMine ? `دورك أنت (${st.phase === "roll" ? "ارمِ الزهر" : "حرّك حجرك"})` : `في انتظار ${st.players[st.turn].name}`;
+        setStatus(isMine ? `دورك أنت (${st.phase === "roll" ? "ارمِ الزهر" : "حرّك حجرك"})` : `في انتظار ${st.players[st.turn].name}`);
         strip?.classList.toggle("my-turn", isMine);
         rollBtn.disabled = !(isMine && st.phase === "roll");
         rollBtn.textContent = "رمي الزهر";
@@ -2072,7 +2067,7 @@ st.openingRound = (st.openingRound || 1) + 1;
       document.getElementById("boardForfeitBanner")?.classList.add("hidden");
       document.getElementById("roundBanner")?.classList.add("hidden");
       document.getElementById("lobbyPanel").classList.remove("hidden");
-      document.getElementById("statusText").textContent = "اختر الدخول كضيف أو الدخول بحساب جوجل";
+      const _st = document.getElementById("statusText"); if (_st) _st.textContent = "اختر الدخول كضيف أو الدخول بحساب جوجل";
     };
 
     setInterval(() => {
@@ -2080,35 +2075,42 @@ st.openingRound = (st.openingRound || 1) + 1;
       const ring = document.getElementById("timerRing"), lbl = document.getElementById("timerText");
       const active = !currentState.winner && currentState.players?.p1 && currentState.players?.p2 &&
         (currentState.phase === "roll" || currentState.phase === "move") && currentState.turnStartedAt;
-      if (!active) { lbl.textContent = String(TURN_SECONDS); ring.style.strokeDashoffset = "0"; return; }
+      if (!active) {
+        if (lbl) lbl.textContent = String(TURN_SECONDS);
+        if (ring) ring.style.strokeDashoffset = "0";
+        return;
+      }
       const left = Math.max(0, Math.ceil(TURN_SECONDS - (Date.now() - currentState.turnStartedAt) / 1000));
-      lbl.textContent = String(left);
-      ring.style.strokeDashoffset = String(RING_LEN * (1 - left / TURN_SECONDS));
+      if (lbl) lbl.textContent = String(left);
+      if (ring) ring.style.strokeDashoffset = String(RING_LEN * (1 - left / TURN_SECONDS));
       if (left === 0 && myRole && currentState.phase !== "opening_roll" && currentState.openingLocked) checkTimerTimeout();
     }, 250);
     setInterval(async () => {
       if (!roomId || !myRole || !currentState || currentState.winner) return;
       if (!currentState.players?.p1 || !currentState.players?.p2) return;
+      if (currentState.phase === "opening_roll" && !currentState.openingSeq) return;
       try {
         const snap = await get(ref(db, `rooms/${roomId}/presence/${enemyOf(myRole)}`));
-        const p = snap.exists() ? snap.val() : null;
-        if (!p || p.online === false || (Date.now() - (p.ts || 0) > 25000)) {
-          await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-            if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
-            const scores = { p1: Number(st.matchScores?.p1 || 0), p2: Number(st.matchScores?.p2 || 0) };
-            scores[myRole] = FORFEIT_POINTS;
-            st.matchScores = scores;
-            st.pieces = initialPieces();
-            st.remainingDice = [];
-            st.noRematch = true;
-            st.rematch = { status: "disabled", requester: null, responder: null };
-            st.winner = myRole; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
-            st.lastMove = `خروج الخصم — تمت إعادة رص الحجارة في خانة الزيرو وفوز ${st.players?.[myRole]?.name || myRole} بـ 31 نقطة (لا يمكن الإعادة)`;
-            return st;
-          });
-        }
+        if (!snap.exists()) return;
+        const p = snap.val();
+        if (!p || p.ts === undefined) return;
+        const stale = (p.online === false && (Date.now() - (p.ts || 0) > 15000)) || (Date.now() - (p.ts || 0) > 35000);
+        if (!stale) return;
+        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+          if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
+          const scores = { p1: Number(st.matchScores?.p1 || 0), p2: Number(st.matchScores?.p2 || 0) };
+          scores[myRole] = FORFEIT_POINTS;
+          st.matchScores = scores;
+          st.pieces = initialPieces();
+          st.remainingDice = [];
+          st.noRematch = true;
+          st.rematch = { status: "disabled", requester: null, responder: null };
+          st.winner = myRole; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
+          st.lastMove = `خروج الخصم — تمت إعادة رص الحجارة في خانة الزيرو وفوز ${st.players?.[myRole]?.name || myRole} بـ 31 نقطة (لا يمكن الإعادة)`;
+          return st;
+        });
       } catch {}
-    }, 3000);
+    }, 5000);
     function lockPortraitMode() {
       try {
         if (screen.orientation && screen.orientation.lock) {
