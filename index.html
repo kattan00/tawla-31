@@ -144,7 +144,33 @@
       text-align: center;
       animation: toastPop 5s ease forwards;
     }
-    .board-toast.sticker-mode {
+        .board-forfeit-banner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 25;
+      width: min(90%, 420px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 2px solid #f59e0b;
+      box-shadow: 0 18px 42px rgba(0,0,0,.75);
+      border-radius: 14px;
+      padding: 16px 18px;
+      text-align: center;
+    }
+    .board-forfeit-banner .ffb-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: #fbbf24;
+      margin-bottom: 6px;
+    }
+    .board-forfeit-banner .ffb-sub {
+      font-size: 13px;
+      color: #e2e8f0;
+      line-height: 1.5;
+      margin-bottom: 12px;
+    }
+.board-toast.sticker-mode {
       border-color: #fbbf24;
       padding: 12px 22px;
       font-size: 20px;
@@ -338,6 +364,7 @@
         <button id="rollBtn" onclick="handleRoll()" disabled>رمي القرعة</button>
         <button id="resetOpeningBtn" class="chip hidden" onclick="resetOpeningRoll()">إعادة القرعة</button>
         <button id="bearOffBtn" class="sec hidden" style="padding:6px 12px;font-size:13px;" onclick="handleBearOffClick()">قش</button>
+        <button id="forfeitRoundBtn" class="chip hidden" style="background:#b45309;color:#fef3c7;border:1px solid #fbbf24;" onclick="handleForfeitRound()">إنهاء الدور (15 للخصم)</button>
         <span id="diceInfo" style="font-size:13px;color:#cbd5e1;">المتبقي: []</span>
       </div>
       <div class="pip-box">
@@ -349,6 +376,11 @@
 
     <div class="board-frame">
       <div id="boardToast" class="board-toast hidden"></div>
+      <div id="boardForfeitBanner" class="board-forfeit-banner hidden">
+        <div id="ffbTitle" class="ffb-title">الخصم انسحب من الجيم</div>
+        <div id="ffbSub" class="ffb-sub">تمت إعادة رص الحجارة في البداية، ولا يمكن اللعب مع نفس الخصم مرة أخرى.</div>
+        <button type="button" class="sec" onclick="startFreshMatch()">جيم جديد</button>
+      </div>
       <div class="board-inner">
         <div class="half">
           <div id="topLeft" class="half-row"></div>
@@ -1851,6 +1883,37 @@
         }
       }
 
+      const forfeitBtn = document.getElementById("forfeitRoundBtn");
+      if (forfeitBtn) {
+        const canForfeitRound = Boolean(
+          myRole && p1 && p2 && !st.winner &&
+          st.phase !== "opening_roll" && st.phase !== "round_over"
+        );
+        forfeitBtn.classList.toggle("hidden", !canForfeitRound);
+      }
+
+      const fBanner = document.getElementById("boardForfeitBanner");
+      const fTitle = document.getElementById("ffbTitle");
+      const fSub = document.getElementById("ffbSub");
+      const newMatchBtn = document.getElementById("newMatchBtn");
+      const isMatchForfeit = Boolean(st.winner && (st.winReason === "forfeit" || st.noRematch));
+      if (fBanner) {
+        fBanner.classList.toggle("hidden", !isMatchForfeit);
+        if (isMatchForfeit) {
+          const wName = st.players?.[st.winner]?.name || st.winner;
+          if (fTitle) fTitle.textContent = `الخصم خرج من الجيم — فوز ${wName}`;
+          if (fSub) fSub.textContent = "تمت إعادة رص الحجارة في البداية، ولا يمكن اللعب مع نفس الخصم مرة أخرى. اضغط «جيم جديد» لبدء مباراة جديدة.";
+          renderHalf("topLeft", TOP_LEFT, true, { ...st, pieces: initialPieces() });
+          renderHalf("topRight", TOP_RIGHT, true, { ...st, pieces: initialPieces() });
+          renderHalf("botLeft", BOT_LEFT, false, { ...st, pieces: initialPieces() });
+          renderHalf("botRight", BOT_RIGHT, false, { ...st, pieces: initialPieces() });
+        }
+      }
+      if (newMatchBtn) {
+        newMatchBtn.classList.remove("hidden");
+        newMatchBtn.style.outline = isMatchForfeit ? "2px solid #fbbf24" : "";
+      }
+
       const m1 = st.missedTurns?.p1 || 0, m2 = st.missedTurns?.p2 || 0;
       const missInfo = (p1 && p2 && !st.winner && st.phase !== "opening_roll" && st.phase !== "round_over") ? ` | غياب: ${p1.name} (${m1}/3) - ${p2.name} (${m2}/3)` : "";
       const or = st.openingResult;
@@ -1876,7 +1939,7 @@
           st.openingDecided = false;
           st.openingRoundRolls = {};
           st.openingLocked = false;
-          st.openingRound = 1;
+st.openingRound = (st.openingRound || 1) + 1;
           st.openingRolls = { p1: null, p2: null };
           st.openingDice = { p1: null, p2: null };
           st.openingRoundDice = {};
@@ -1927,6 +1990,37 @@
           }
         }, 1800);
       }
+    };
+
+    window.handleForfeitRound = async () => {
+      if (!roomId || !myRole || !currentState || currentState.winner) return;
+      if (!currentState.players?.p1 || !currentState.players?.p2) return;
+      const enemy = enemyOf(myRole);
+      const ROUND_FORFEIT_PTS = 15;
+      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+        if (!st || st.winner) return st;
+        const scores = {
+          p1: Number(st.matchScores?.p1 || 0),
+          p2: Number(st.matchScores?.p2 || 0)
+        };
+        scores[enemy] += ROUND_FORFEIT_PTS;
+        st.matchScores = scores;
+        st.pieces = initialPieces();
+        st.remainingDice = [];
+        st.roundWinner = enemy;
+        st.rewardPoints = ROUND_FORFEIT_PTS;
+        st.continueVotes = { p1: false, p2: false };
+        if (scores[enemy] >= FORFEIT_POINTS) {
+          st.winner = enemy;
+          st.phase = "finished";
+          st.status = "finished";
+          st.lastMove = `أنهى ${st.players?.[myRole]?.name || myRole} الدور (+15 للخصم) — فوز ${st.players?.[enemy]?.name || enemy} بالجيم (${scores.p1} - ${scores.p2})`;
+        } else {
+          st.phase = "round_over";
+          st.lastMove = `أنهى ${st.players?.[myRole]?.name || myRole} الدور — احتُسبت 15 نقطة لـ ${st.players?.[enemy]?.name || enemy} (${scores.p1}/${scores.p2}) — اضغط (هنكمل)`;
+        }
+        return st;
+      });
     };
 
     window.resetOpeningRoll = async () => {
