@@ -124,8 +124,28 @@
     }
     .board-inner {
       direction: ltr; position: relative; display: grid;
-      grid-template-columns: 1fr 22px 1fr; background: #c79356;
-      border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden; height: 540px;
+      grid-template-columns: 1fr 18px 1fr; background: #c79356;
+      border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden; height: 390px;
+    }
+    @media (max-width: 600px) {
+      body { padding: 8px; }
+      .box { padding: 10px; }
+      .board-frame { padding: 7px; }
+      .board-inner { height: 310px; grid-template-columns: 1fr 14px 1fr; }
+      .checker { width: 23px; height: 23px; font-size: 9.5px; }
+      .pt.top .checker { margin-top: -10px; }
+      .pt.bot .checker { margin-bottom: -10px; }
+      .players-bar { gap: 5px; margin-bottom: 6px; }
+      .p-card { padding: 5px 7px; gap: 6px; font-size: 11.5px; }
+      .p-avatar { width: 30px; height: 30px; }
+      .status-strip { padding: 6px 9px; margin-bottom: 6px; font-size: 12px; }
+      .timer-wrap, .timer-wrap svg { width: 36px; height: 36px; }
+      .timer-text { font-size: 10.5px; }
+      .action-row { padding: 6px 8px; margin-bottom: 6px; gap: 5px; }
+      .pip-box { gap: 4px; font-size: 10.5px; }
+      .pip-badge { padding: 2px 6px; }
+      .die-orb { width: 32px; height: 32px; padding: 5px; }
+      .pip { width: 4.5px; height: 4.5px; }
     }
     .bar { background: linear-gradient(90deg, #4b2810, #6d3d1b, #4b2810); border-inline: 2px solid #331909; }
     .half { display: grid; grid-template-rows: 1fr 1fr; }
@@ -316,7 +336,7 @@
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">أحمد القطان</div>
+    <div class="dev-footer">برمجة وإعداد: أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -571,6 +591,7 @@
     function createFreshState(status = "waiting") {
       return {
         status, phase: "opening_roll", openingLocked: false, openingRound: 1,
+        openingDecided: false, openingRoundRolls: {},
         openingRolls: { p1: null, p2: null }, openingDice: { p1: null, p2: null }, openingSeq: 0, openingLastActor: null, openingResult: null, openingPlayRollSeq: 0,
         lastTie: null, turn: "p1", turnId: 0, turnStartedAt: 0,
         missedTurns: { p1: 0, p2: 0 }, dice: [1, 1], lastDice: [1, 1], rollSeq: 0,
@@ -845,9 +866,12 @@
             };
             scores[role] = FORFEIT_POINTS;
             st.matchScores = scores;
-            st.winner = role; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
+            st.pieces = initialPieces();
             st.remainingDice = [];
-            st.lastMove = `خروج الخصم — فوز ${st.players?.[role]?.name || role} بـ 31 نقطة والخصم يُخصم منه 15 نقطة`;
+            st.noRematch = true;
+            st.rematch = { status: "disabled", requester: null, responder: null };
+            st.winner = role; st.winReason = "forfeit"; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
+            st.lastMove = `خروج الخصم — تمت إعادة رص الحجارة في خانة الزيرو وفوز ${st.players?.[role]?.name || role} بـ 31 نقطة (لا يمكن الإعادة)`;
             return st;
           });
         }
@@ -1159,25 +1183,33 @@
         const mySum = pair[0] + pair[1];
         try {
           const txRes = await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-            if (!st || st.winner || st.phase !== "opening_roll") return st;
-            if (st.openingLocked && (st.openingRolls?.p1 == null || st.openingRolls?.p2 == null)) {
-              st.openingLocked = false;
-            }
-            if (st.openingLocked) return st;
+            if (!st || st.winner || st.phase !== "opening_roll" || st.openingDecided || st.openingLocked) return st;
             if (!st.players?.p1 || !st.players?.p2) return st;
-            if ((st.openingRound || 1) !== expectedRound) return st;
+            const currentRound = Number(st.openingRound || 1);
+            if (currentRound !== expectedRound) return st;
+
+            const roundKey = `r${currentRound}`;
+            const roundMap = { ...(st.openingRoundRolls || {}) };
+            const existingRound = roundMap[roundKey] || {};
+
             const rolls = {
-              p1: (st.openingRolls?.p1 === null || st.openingRolls?.p1 === undefined) ? null : Number(st.openingRolls.p1),
-              p2: (st.openingRolls?.p2 === null || st.openingRolls?.p2 === undefined) ? null : Number(st.openingRolls.p2)
+              p1: (existingRound.p1 !== undefined && existingRound.p1 !== null) ? Number(existingRound.p1)
+                : ((st.openingRolls?.p1 !== undefined && st.openingRolls?.p1 !== null) ? Number(st.openingRolls.p1) : null),
+              p2: (existingRound.p2 !== undefined && existingRound.p2 !== null) ? Number(existingRound.p2)
+                : ((st.openingRolls?.p2 !== undefined && st.openingRolls?.p2 !== null) ? Number(st.openingRolls.p2) : null)
             };
             if (rolls[myRole] !== null) return st;
             rolls[myRole] = mySum;
-            st.openingRolls = rolls;
+
             const od = {
               p1: Array.isArray(st.openingDice?.p1) ? st.openingDice.p1 : null,
               p2: Array.isArray(st.openingDice?.p2) ? st.openingDice.p2 : null
             };
             od[myRole] = [pair[0], pair[1]];
+
+            roundMap[roundKey] = { p1: rolls.p1, p2: rolls.p2 };
+            st.openingRoundRolls = roundMap;
+            st.openingRolls = rolls;
             st.openingDice = od;
             st.openingSeq = (st.openingSeq || 0) + 1;
             st.openingLastActor = myRole;
@@ -1189,15 +1221,18 @@
             const bothDone = (typeof rolls.p1 === "number" && !Number.isNaN(rolls.p1) && typeof rolls.p2 === "number" && !Number.isNaN(rolls.p2));
             if (bothDone) {
               if (rolls.p1 === rolls.p2) {
-                st.lastTie = { round: expectedRound, p1: rolls.p1, p2: rolls.p2 };
-                st.openingRound = expectedRound + 1;
+                st.lastTie = { round: currentRound, p1: rolls.p1, p2: rolls.p2 };
+                st.openingRound = currentRound + 1;
                 st.openingRolls = { p1: null, p2: null };
                 st.openingDice = { p1: null, p2: null };
-                st.lastMove = `تعادل في القرعة (جولة ${expectedRound}: ${rolls.p1} - ${rolls.p2}) — ارميا من جديد`;
+                st.openingDecided = false;
+                st.openingLocked = false;
+                st.lastMove = `تعادل في القرعة (جولة ${currentRound}: ${rolls.p1} - ${rolls.p2}) — ارميا من جديد`;
                 return st;
               }
               const starter = rolls.p1 > rolls.p2 ? "p1" : "p2";
               st.lastTie = null;
+              st.openingDecided = true;
               st.openingLocked = true;
               st.turn = starter;
               st.turnId = (st.turnId || 0) + 1;
@@ -1207,7 +1242,7 @@
               st.missedTurns = { p1: 0, p2: 0 };
               st.turnStartedAt = Date.now();
               st.openingResult = {
-                round: expectedRound,
+                round: currentRound,
                 p1Pair: od.p1 || [0, 0],
                 p2Pair: od.p2 || [0, 0],
                 p1Sum: rolls.p1,
@@ -1220,6 +1255,7 @@
               st.lastDice = od[starter] || [pair[0], pair[1]];
               st.lastMove = `نتيجة القرعة: ${st.players.p1.name} (${(od.p1||[]).join(",")}=${rolls.p1}) × ${st.players.p2.name} (${(od.p2||[]).join(",")}=${rolls.p2}) — يبدأ ${st.players[starter].name}`;
             } else {
+              st.openingDecided = false;
               st.openingLocked = false;
               st.phase = "opening_roll";
               st.lastMove = `${st.players[myRole].name} رمى القرعة (${pair[0]}, ${pair[1]} = ${mySum}) — في انتظار الخصم`;
@@ -1543,11 +1579,18 @@
           banner.classList.remove("hidden");
           const wName = st.players?.[st.winner]?.name || st.winner;
           const isMeWin = st.winner === myRole;
+          const isForfeit = st.winReason === "forfeit" || Boolean(st.noRematch);
           bTitle.textContent = isMeWin ? `مبروك يا ${wName}، أنت الفائز!` : `انتهى الجيم — الفائز: ${wName}`;
-          bSub.textContent = `النتيجة النهائية: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2})`;
+          bSub.textContent = isForfeit
+            ? `الخصم انسحب — الرقعة أُعيدت إلى خانة الزيرو ولا يمكن طلب الإعادة. النتيجة: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2})`
+            : `النتيجة النهائية: ${p1?.name || "p1"} (${s1}) — ${p2?.name || "p2"} (${s2})`;
           contBtn?.classList.add("hidden");
           const rm = st.rematch || {};
-          if (rm.status === "pending" && rm.requester !== myRole) {
+          if (isForfeit) {
+            remBtn?.classList.add("hidden");
+            accBtn?.classList.add("hidden");
+            decBtn?.classList.add("hidden");
+          } else if (rm.status === "pending" && rm.requester !== myRole) {
             remBtn?.classList.add("hidden");
             accBtn?.classList.remove("hidden");
             decBtn?.classList.remove("hidden");
@@ -1587,6 +1630,8 @@
           st.roundWinner = null;
           st.continueVotes = { p1: false, p2: false };
           st.phase = "opening_roll";
+          st.openingDecided = false;
+          st.openingRoundRolls = {};
           st.openingLocked = false;
           st.openingRound = 1;
           st.openingRolls = { p1: null, p2: null };
@@ -1600,7 +1645,7 @@
     };
 
     window.handleRequestRematch = async () => {
-      if (!roomId || !myRole || !currentState || !currentState.winner) return;
+      if (!roomId || !myRole || !currentState || !currentState.winner || currentState.winReason === "forfeit" || currentState.noRematch) return;
       await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
         if (!st || !st.winner) return st;
         st.rematch = { status: "pending", requester: myRole, responder: enemyOf(myRole) };
@@ -1645,6 +1690,8 @@
       await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
         if (!st || st.winner) return st;
         st.phase = "opening_roll";
+        st.openingDecided = false;
+        st.openingRoundRolls = {};
         st.openingLocked = false;
         st.openingRound = (st.openingRound || 1) + 1;
         st.openingRolls = { p1: null, p2: null };
