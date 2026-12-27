@@ -164,7 +164,7 @@
     }
     .board-inner {
       direction: ltr; position: relative; display: grid;
-      grid-template-columns: 1fr 18px 1fr; background: #c79356;
+      grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); background: #c79356;
       border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden;
       height: 390px; min-height: 390px; max-height: 390px;
     }
@@ -172,7 +172,7 @@
       body { padding: 8px; }
       .box { padding: 10px; }
       .board-frame { padding: 7px; }
-      .board-inner { height: 310px; min-height: 310px; max-height: 310px; grid-template-columns: 1fr 14px 1fr; }
+      .board-inner { height: 310px; min-height: 310px; max-height: 310px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
       .checker { width: 23px; height: 23px; font-size: 9.5px; }
       .pt.top .checker { margin-top: -10px; }
       .pt.bot .checker { margin-bottom: -10px; }
@@ -189,10 +189,10 @@
       .pip { width: 4.5px; height: 4.5px; }
     }
     .bar { background: linear-gradient(90deg, #4b2810, #6d3d1b, #4b2810); border-inline: 2px solid #331909; }
-    .half { display: grid; grid-template-rows: 50% 50%; height: 100%; overflow: hidden; }
-    .half-row { display: grid; grid-template-columns: repeat(6, 1fr); height: 100%; overflow: hidden; }
+    .half { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+    .half-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
 
-    .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; }
+    .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; min-width: 0; min-height: 0; overflow: hidden; }
     .pt.top { justify-content: flex-start; }
     .pt.bot { justify-content: flex-end; }
     .pt::before {
@@ -212,11 +212,11 @@
     .pt-num { position: relative; z-index: 2; font-size: 9px; font-weight: 800; color: #fef3c7; }
     .pt.alt .pt-num { color: #3a1d0c; }
 
-    .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; margin-top: 2px; }
+    .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; margin-top: 2px; overflow: hidden; }
     .pt.bot .stack { flex-direction: column-reverse; margin-top: 0; margin-bottom: 2px; }
 
     .checker {
-      width: 30px; height: 30px; border-radius: 50%;
+      width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%;
       display: grid; place-items: center; font-size: 11px; font-weight: 900;
       box-shadow: 0 4px 7px rgba(0,0,0,.55), inset 0 2px 3px rgba(255,255,255,.35), inset 0 -3px 5px rgba(0,0,0,.28);
       position: relative;
@@ -379,7 +379,7 @@
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">تصميم وتطوير : أحمد القطان</div>
+    <div class="dev-footer">تصميم وإعداد: أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -1093,20 +1093,21 @@
       let toShow = [];
       if (!isFinished) {
         if (st.phase === "move") {
-          toShow = (st.turn === myRole && rem.length > 0) ? rem : [];
+          toShow = rem.length > 0 ? rem : [];
         } else if (st.phase === "opening_roll") {
-          const odMine = myRole ? st.openingDice?.[myRole] : null;
-          const odOther = myRole ? st.openingDice?.[enemyOf(myRole)] : null;
+          const od = st.openingDice || {};
+          const odMine = myRole ? od[myRole] : null;
+          const odOther = myRole ? od[enemyOf(myRole)] : null;
           const lastActor = st.openingLastActor;
-          const odActor = lastActor ? st.openingDice?.[lastActor] : null;
-          if (Array.isArray(odMine) && odMine.length === 2 && (!Array.isArray(odOther) || lastActor === myRole)) {
+          const odActor = lastActor ? od[lastActor] : null;
+          if (Array.isArray(odMine) && odMine.length === 2) {
             toShow = odMine;
           } else if (Array.isArray(odActor) && odActor.length === 2) {
             toShow = odActor;
-          } else if (Array.isArray(odMine) && odMine.length === 2) {
-            toShow = odMine;
           } else if (Array.isArray(odOther) && odOther.length === 2) {
             toShow = odOther;
+          } else if (Array.isArray(st.dice) && st.dice.length === 2 && (st.openingSeq || 0) > 0) {
+            toShow = st.dice;
           }
         } else if (st.phase === "roll") {
           toShow = [];
