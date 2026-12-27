@@ -255,7 +255,7 @@
       .box { padding: 10px; }
       .board-frame { padding: 7px; }
       .board-inner { height: 310px; min-height: 310px; max-height: 310px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
-      .checker { width: 94%; max-width: 28px; height: 12px; font-size: 8.5px; }
+      .checker { width: 20px; height: 20px; font-size: 8.5px; }
       .pt.top .checker { margin-top: 1px; }
       .pt.bot .checker { margin-bottom: 1px; }
       .players-bar { gap: 5px; margin-bottom: 6px; }
@@ -295,10 +295,12 @@
     .pt.alt .pt-num { color: #3a1d0c; }
 
     .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; margin-top: 2px; overflow: visible; }
+    .stack .checker + .checker { margin-top: -11px; }
     .pt.bot .stack { flex-direction: column-reverse; margin-top: 0; margin-bottom: 2px; }
+    .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: -11px; }
 
     .checker {
-      width: 92%; max-width: 34px; height: 15px; flex-shrink: 0; border-radius: 999px;
+      width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%;
       display: grid; place-items: center; font-size: 9.5px; font-weight: 900;
       box-shadow: 0 2px 3px rgba(0,0,0,.45), inset 0 1.5px 1.5px rgba(255,255,255,.45);
       position: relative;
@@ -2051,16 +2053,21 @@
         fBanner.classList.toggle("hidden", !isMatchForfeit);
         if (isMatchForfeit) {
           const leaverName = st.leftBy ? (st.players?.[st.leftBy]?.name || "الخصم") : "الخصم";
-          const wName = st.players?.[st.winner]?.name || st.players?.[enemyOf(st.leftBy || "p1")]?.name || "";
+          const winRoleEff = st.winner || (myRole ? myRole : enemyOf(st.leftBy || "p1"));
+          const wName = st.players?.[winRoleEff]?.name || winRoleEff;
+          const ptsAwarded = Number(st.rewardPoints || FORFEIT_POINTS);
+          if (myRole && winRoleEff === myRole && !st.winner) {
+            awardWinnerIfNeeded({ ...st, winner: myRole, winReason: "forfeit", rewardPoints: ptsAwarded });
+          }
           if (fTitle) {
             fTitle.textContent = leftByEnemy
-              ? `${leaverName} ضغط على «جيم جديد» وخرج من الجيم`
-              : `الخصم خرج من الجيم — فوز ${wName}`;
+              ? `انتهى الجيم — ${leaverName} خرج، وفوزك أنت (+${ptsAwarded} نقطة)`
+              : `انتهى الجيم — فوز ${wName} (+${ptsAwarded} نقطة)`;
           }
           if (fSub) {
             fSub.textContent = leftByEnemy
-              ? "الخصم لم يعد موجوداً في هذه الغرفة، وتمت إعادة رص الحجارة. اضغط «جيم جديد» لبدء مباراة جديدة."
-              : "تمت إعادة رص الحجارة في البداية، ولا يمكن اللعب مع نفس الخصم مرة أخرى. اضغط «جيم جديد» لبدء مباراة جديدة.";
+              ? `تم احتساب ${ptsAwarded} نقطة لك وإعادة رص الحجارة. اضغط «جيم جديد» لبدء مباراة جديدة.`
+              : `تمت إعادة رص الحجارة في البداية واحتساب ${ptsAwarded} نقطة. اضغط «جيم جديد» لبدء مباراة جديدة.`;
           }
           renderHalf("topLeft", TOP_LEFT, true, { ...st, pieces: initialPieces() });
           renderHalf("topRight", TOP_RIGHT, true, { ...st, pieces: initialPieces() });
