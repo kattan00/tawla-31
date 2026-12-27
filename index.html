@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>طاولة 31 المصرية — أونلاين</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 14px;
+    }
+    .box {
+      max-width: 680px;
+      margin: auto;
+      background: #1e293b;
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 14px 36px rgba(0,0,0,.45);
+    }
+    h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+    .game-icon {
+      width: 34px; height: 34px; border-radius: 9px; object-fit: cover; border: 1.5px solid #f59e0b;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+    input, button { padding: 9px 12px; border-radius: 8px; border: 0; font-size: 13.5px; }
+    input { flex: 1; min-width: 150px; background: #0f172a; color: #fff; border: 1px solid #475569; }
+    button { cursor: pointer; font-weight: 700; background: #22c55e; color: #052e16; }
+    button.sec { background: #38bdf8; color: #082f49; }
+    button.google { background: #f59e0b; color: #1e1b08; }
+    button.chip { background: #334155; color: #f8fafc; font-size: 12px; padding: 6px 10px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .hidden { display: none !important; }
+
+    .players-bar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; margin-bottom: 10px; align-items: center; }
+    .p-card {
+      background: #0f172a; border: 2px solid #334155; border-radius: 10px;
+      padding: 8px 10px; font-size: 13px; display: flex; gap: 9px; align-items: center;
+    }
+    .p-card.active-turn { border-color: #22c55e; box-shadow: 0 0 0 1px rgba(34,197,94,.35); }
+    .p-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1.5px solid #64748b; flex-shrink: 0; background: #1e293b; }
+    .meta-line { color: #cbd5e1; font-size: 12px; margin-top: 2px; font-weight: 700; }
+
+    .status-strip {
+      display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
+      background: #0f172a; border: 2px solid #f59e0b; color: #fef3c7;
+      border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; font-size: 13.5px; font-weight: 800;
+    }
+    .status-strip.my-turn { border-color: #22c55e; background: #052e16; color: #dcfce7; }
+
+    .timer-wrap { position: relative; width: 46px; height: 46px; display: grid; place-items: center; }
+    .timer-wrap svg { transform: rotate(-90deg); width: 46px; height: 46px; }
+    .timer-ring-bg { fill: none; stroke: #334155; stroke-width: 4; }
+    .timer-ring-fg { fill: none; stroke: #22c55e; stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+    .timer-text { position: absolute; font-size: 12px; font-weight: 900; }
+
+    .action-row {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      margin-bottom: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px 10px;
+    }
+    .pip-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; font-weight: 800; }
+    .pip-badge { padding: 4px 8px; border-radius: 7px; background: #1e293b; border: 1px solid #475569; }
+    .pip-ahead { color: #4ade80; border-color: #22c55e; }
+    .pip-behind { color: #fbbf24; border-color: #f59e0b; }
+
+    .board-frame { background: linear-gradient(160deg, #6e3f1e, #43220d); padding: 11px; border-radius: 14px; border: 3px solid #8b5a2b; }
+    .board-inner {
+      direction: ltr; position: relative; display: grid;
+      grid-template-columns: 1fr 22px 1fr; background: #c79356;
+      border: 2px solid #3a1d0c; border-radius: 8px; overflow: hidden; height: 540px;
+    }
+    .bar { background: linear-gradient(90deg, #4b2810, #6d3d1b, #4b2810); border-inline: 2px solid #331909; }
+    .half { display: grid; grid-template-rows: 1fr 1fr; }
+    .half-row { display: grid; grid-template-columns: repeat(6, 1fr); height: 100%; }
+
+    .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; }
+    .pt.top { justify-content: flex-start; }
+    .pt.bot { justify-content: flex-end; }
+    .pt::before {
+      content: ""; position: absolute; inset: 0 1px; z-index: 0;
+      clip-path: polygon(50% 92%, 0 0, 100% 0); background: linear-gradient(180deg, #5d2c16, #38180a);
+    }
+    .pt.alt::before { background: linear-gradient(180deg, #edd093, #c99c58); }
+    .pt.bot::before { clip-path: polygon(50% 8%, 0 100%, 100% 100%); }
+    .pt.selected::before { filter: brightness(1.12); box-shadow: inset 0 0 0 2px #38bdf8; }
+    .pt.selected { z-index: 3; }
+    .pt.target::before { background: linear-gradient(180deg, rgba(34,197,94,.42), rgba(22,163,74,.24)) !important; box-shadow: inset 0 0 12px rgba(34,197,94,.45); }
+    .pt.target { z-index: 2; }
+    .pt-num { position: relative; z-index: 2; font-size: 9px; font-weight: 800; color: #fef3c7; }
+    .pt.alt .pt-num { color: #3a1d0c; }
+
+    .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; margin-top: 2px; }
+    .pt.bot .stack { flex-direction: column-reverse; margin-top: 0; margin-bottom: 2px; }
+
+    .checker {
+      width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 900;
+      box-shadow: 0 4px 7px rgba(0,0,0,.55), inset 0 2px 3px rgba(255,255,255,.35), inset 0 -3px 5px rgba(0,0,0,.28);
+      position: relative;
+    }
+    .checker::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,.18); pointer-events: none; }
+    .pt.top .checker { margin-top: -13px; }
+    .pt.top .checker:first-child { margin-top: 0; }
+    .pt.bot .checker { margin-top: 0; margin-bottom: -13px; }
+    .pt.bot .checker:last-child { margin-bottom: 0; }
+    .checker.w { background: radial-gradient(circle at 32% 28%, #fffef9 0%, #f5ebd6 58%, #d6c39c 100%); color: #2c1b0b; border: 2px solid #9c7c4e; }
+    .checker.b { background: radial-gradient(circle at 32% 28%, #52525b 0%, #27272a 55%, #09090b 100%); color: #f8fafc; border: 2px solid #52525b; }
+
+    .dice-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: flex-end; padding-right: 12%; z-index: 6; }
+    .dice-group { display: flex; gap: 10px; background: rgba(15, 23, 42, .35); padding: 8px 12px; border-radius: 999px; }
+    .die-orb { width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 2px solid #334155; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 7px; place-items: center; }
+    .die-orb.tumble { animation: diceTumble 550ms ease; }
+    @keyframes diceTumble {
+      0% { transform: translate(18px, -16px) rotate(0deg) scale(1.15); }
+      50% { transform: translate(-8px, 10px) rotate(240deg) scale(1.06); }
+      100% { transform: translate(0, 0) rotate(360deg) scale(1); }
+    }
+    .pip { width: 6px; height: 6px; border-radius: 50%; background: #0f172a; opacity: 0; }
+    .pip.on { opacity: 1; }
+
+    .chat-bar { margin-top: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 9px 10px; }
+    .chat-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .chat-chip { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 700; }
+    .chat-toast { margin-top: 8px; background: #1e293b; border-right: 4px solid #38bdf8; border-radius: 8px; padding: 7px 10px; font-size: 13px; font-weight: 800; color: #e0f2fe; }
+    .sticker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .sticker-btn { background: #1e293b; border: 1px solid #475569; border-radius: 10px; padding: 4px 9px; font-size: 18px; line-height: 1.1; }
+    .panel { margin-top: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; }
+    .panel-title { font-size: 12.5px; font-weight: 800; color: #38bdf8; margin-bottom: 6px; }
+    .dev-footer { text-align: center; margin-top: 12px; font-size: 12.5px; color: #94a3b8; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+      <h2><img class="game-icon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2343220d'/%3E%3Crect x='4' y='4' width='56' height='56' rx='11' fill='none' stroke='%23f59e0b' stroke-width='3'/%3E%3Ccircle cx='21' cy='23' r='7' fill='%23fffef9'/%3E%3Ccircle cx='43' cy='41' r='7' fill='%23f59e0b'/%3E%3Ctext x='32' y='38' text-anchor='middle' font-family='Arial' font-size='16' font-weight='bold' fill='%23fef3c7'%3E31%3C/text%3E%3C/svg%3E" alt="طاولة 31" /> طاولة 31</h2>
+      <div class="row" style="margin:0;">
+        <button id="soundBtn" class="chip" onclick="toggleSound()">🔊 الصوت</button>
+        <button id="inviteBtn" class="chip" onclick="copyInvite()">🔗 دعوة صديق</button>
+        <label id="photoUploadLabel" class="chip hidden" for="photoInput" style="cursor:pointer;">🖼️ صورتي</label>
+        <input id="photoInput" type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)" />
+        <button id="newMatchBtn" class="chip hidden" onclick="startFreshMatch()">جيم جديد</button>
+      </div>
+      <div id="inviteLinkBox" class="row hidden" style="width:100%;background:#0f172a;padding:8px;border-radius:8px;border:1px solid #38bdf8;">
+        <input id="inviteLinkInput" readonly style="font-size:12px;padding:6px 8px;" />
+        <button class="chip" onclick="document.getElementById('inviteLinkBox').classList.add('hidden')">إغلاق</button>
+      </div>
+    </div>
+
+    <div id="lobbyPanel" class="row">
+      <button class="sec" onclick="quickPlayGuest()">دخول كضيف</button>
+      <button class="google" onclick="loginWithGoogle()">دخول بحساب جوجل</button>
+    </div>
+
+    <div class="players-bar">
+      <div id="p1Card" class="p-card">
+        <img id="p1Avatar" class="p-avatar" src="" alt="" />
+        <div>
+          <strong id="p1Name">بانتظار لاعب</strong>
+          <div class="meta-line">نتيجة الجيم: <strong id="p1MatchScore" style="color:#4ade80;">0</strong> | مستوى <span id="p1Level">1</span> | نقاط <span id="p1Xp">0</span> | <span id="p1Title" style="color:#fbbf24;">لاعب</span></div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:#f59e0b;font-weight:800;">VS</div>
+      <div id="p2Card" class="p-card">
+        <img id="p2Avatar" class="p-avatar" src="" alt="" />
+        <div>
+          <strong id="p2Name">بانتظار لاعب</strong>
+          <div class="meta-line">نتيجة الجيم: <strong id="p2MatchScore" style="color:#4ade80;">0</strong> | مستوى <span id="p2Level">1</span> | نقاط <span id="p2Xp">0</span> | <span id="p2Title" style="color:#fbbf24;">لاعب</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="statusStrip" class="status-strip">
+      <div id="statusText">ادخل اللعبة لبدء القرعة</div>
+      <div class="timer-wrap">
+        <svg viewBox="0 0 46 46">
+          <circle class="timer-ring-bg" cx="23" cy="23" r="19" />
+          <circle id="timerRing" class="timer-ring-fg" cx="23" cy="23" r="19" stroke-dasharray="119.38" stroke-dashoffset="0" />
+        </svg>
+        <span id="timerText" class="timer-text">25</span>
+      </div>
+    </div>
+
+    <div id="roundBanner" class="panel hidden" style="border-color:#22c55e;margin-bottom:10px;">
+      <div id="roundBannerTitle" style="font-size:14px;font-weight:900;color:#4ade80;margin-bottom:6px;"></div>
+      <div id="roundBannerSub" style="font-size:12.5px;color:#e2e8f0;margin-bottom:8px;"></div>
+      <div class="row" style="margin:0;">
+        <button id="continueBtn" class="sec hidden" onclick="handleContinueRound()">هنكمل</button>
+        <button id="rematchBtn" class="hidden" onclick="handleRequestRematch()">إعادة</button>
+        <button id="acceptRematchBtn" class="hidden" onclick="handleRespondRematch(true)">قبول الإعادة</button>
+        <button id="declineRematchBtn" class="chip hidden" onclick="handleRespondRematch(false)">رفض</button>
+      </div>
+    </div>
+
+    <div class="action-row">
+      <div class="row" style="margin:0;">
+        <button id="rollBtn" onclick="handleRoll()" disabled>رمي القرعة</button>
+        <button id="resetOpeningBtn" class="chip hidden" onclick="resetOpeningRoll()">إعادة القرعة</button>
+        <button id="bearOffBtn" class="sec hidden" style="padding:6px 12px;font-size:13px;" onclick="handleBearOffClick()">قش</button>
+        <span id="diceInfo" style="font-size:13px;color:#cbd5e1;">المتبقي: []</span>
+      </div>
+      <div class="pip-box">
+        <span id="p1PipBadge" class="pip-badge">أبيض متبقي: 360</span>
+        <span id="p2PipBadge" class="pip-badge">أسود متبقي: 360</span>
+        <span id="pipDiffBadge" class="pip-badge">تعادل</span>
+      </div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board-inner">
+        <div class="half"><div id="topLeft" class="half-row"></div><div id="botLeft" class="half-row"></div></div>
+        <div class="bar"></div>
+        <div class="half"><div id="topRight" class="half-row"></div><div id="botRight" class="half-row"></div></div>
+        <div class="dice-overlay">
+          <div class="dice-group">
+            <div id="d1" class="die-orb"></div><div id="d2" class="die-orb"></div>
+            <div id="d3" class="die-orb hidden"></div><div id="d4" class="die-orb hidden"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="chatBox" class="chat-bar hidden">
+      <div class="panel-title">💬 رسائل سريعة</div>
+      <div id="chatChips" class="chat-chips"></div>
+      <div id="stickerRow" class="sticker-row"></div>
+      <div id="chatToast" class="chat-toast hidden"></div>
+    </div>
+
+    <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
+    <div class="dev-footer">أحمد القطان</div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, get, update, onValue, runTransaction, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBZdVDD00Bnzl_c5jlNQ6RAcjpjO-tRbkc",
+      authDomain: "tawla31-330a3.firebaseapp.com",
+      databaseURL: "https://tawla31-330a3-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tawla31-330a3",
+      storageBucket: "tawla31-330a3.firebasestorage.app",
+      messagingSenderId: "83566921074",
+      appId: "1:83566921074:web:c29be50e512a89b20749eb"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const auth = getAuth(app);
+
+    const GUEST_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23334155'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%23cbd5e1'/%3E%3Cpath d='M12 56c3-11 11-16 20-16s17 5 20 16' fill='%23cbd5e1'/%3E%3C/svg%3E";
+    const TURN_SECONDS = 25, MAX_MISSED_TURNS = 3, FORFEIT_POINTS = 31, RING_LEN = 2 * Math.PI * 19, BEAR_OFF_STEP = 25, HOME_START_STEP = 19;
+    const TOP_LEFT = [12,11,10,9,8,7], TOP_RIGHT = [6,5,4,3,2,1], BOT_LEFT = [13,14,15,16,17,18], BOT_RIGHT = [19,20,21,22,23,24];
+    const P1_TRACK = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24];
+    const P2_TRACK = [24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1];
+    const PIP_MAP = { 1:[4], 2:[0,8], 3:[0,4,8], 4:[0,2,6,8], 5:[0,2,4,6,8], 6:[0,2,3,5,6,8] };
+    const QUICK_MESSAGES = ["حريف", "ما بتعرفش تلعب", "ما تخلص يا عم", "شكرا", "آسف", "ولا يهك", "رحنا في داهية", "ورينا الشطارة"];
+    const QUICK_STICKERS = ["😂", "🔥", "👏", "😎", "😱", "🫡", "🎲", "👑"];
+
+    let roomId = "", myRole = "", myAuthType = "guest", myGoogleUid = "", currentState = null;
+    let lastRollSeq = 0, lastOpeningSig = "", lastTurnAlert = "", xpAwarded = false, soundOn = true, audioCtx = null;
+    let heartbeatTimer = null, localSelectedStep = null, localSelectedTurnId = -1;
+    let chatUnsub = null, roomUnsub = null, enemyPresenceUnsub = null;
+
+    const enemyOf = (r) => (r === "p1" ? "p2" : "p1");
+    const stepToPoint = (role, step) => {
+      if (Number(step) >= BEAR_OFF_STEP) return null;
+      const track = role === "p1" ? P1_TRACK : P2_TRACK;
+      const idx = Number(step) - 1;
+      return (idx >= 0 && idx < track.length) ? track[idx] : null;
+    };
+    const sanitizeKey = (n) => (n || "guest").trim().toLowerCase().replace(/[.#$[\]/]/g, "_") || "guest";
+    const levelFromXp = (xp = 0) => Math.floor(Math.max(0, Number(xp) || 0) / 100) + 1;
+    const titleFromLevel = (lvl = 1) => lvl >= 20 ? "زعيم الطاولة" : lvl >= 14 ? "ثعلب الطاولة" : lvl >= 10 ? "الملك" : lvl >= 7 ? "حريف" : "لاعب";
+    const initialPieces = () => ({ p1: Array(15).fill(1), p2: Array(15).fill(1) });
+    const calcRemainingPip = (pieces = []) => pieces.reduce((s, v) => s + Math.max(0, BEAR_OFF_STEP - Number(v || 1)), 0);
+
+    function createFreshState(status = "waiting") {
+      return {
+        status, phase: "opening_roll", openingLocked: false, openingRound: 1,
+        openingRolls: { p1: null, p2: null }, openingDice: { p1: null, p2: null },
+        openingSeq: 0, openingLastActor: null, openingResult: null, openingPlayRollSeq: 0,
+        lastTie: null, turn: "p1", turnId: 0, turnStartedAt: 0,
+        missedTurns: { p1: 0, p2: 0 }, dice: [1, 1], lastDice: [1, 1], rollSeq: 0,
+        remainingDice: [], pieces: initialPieces(), players: { p1: null, p2: null },
+        matchScores: { p1: 0, p2: 0 }, roundNumber: 1, roundWinner: null,
+        continueVotes: { p1: false, p2: false }, rematch: { status: "none", requester: null, responder: null },
+        winner: null, winReason: null, rewardPoints: 0, lastMove: ""
+      };
+    }
+
+    function getInviteCode() {
+      const p = new URLSearchParams(location.search);
+      return (p.get("invite") || p.get("room") || "").trim().toUpperCase();
+    }
+
+    function getGuestName() {
+      let code = sessionStorage.getItem("t31_guest_code");
+      if (!code) {
+        code = String(Math.floor(1000 + Math.random() * 9000));
+        sessionStorage.setItem("t31_guest_code", code);
+      }
+      return `ضيف ${code}`;
+    }
+
+    window.toggleSound = () => { soundOn = !soundOn; document.getElementById("soundBtn").textContent = soundOn ? "🔊 الصوت" : "🔇 صامت"; };
+    function ensureAudio() {
+      if (!soundOn) return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    function playDiceSound() {
+      const ctx = ensureAudio(); if (!ctx) return;
+      const t = ctx.currentTime;
+      [0, 0.08, 0.16].forEach((d, i) => {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = "triangle"; osc.frequency.setValueAtTime(210 + i * 60, t + d);
+        g.gain.setValueAtTime(0.1, t + d); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.06);
+        osc.connect(g); g.connect(ctx.destination); osc.start(t + d); osc.stop(t + d + 0.065);
+      });
+    }
+    function playTurnSound() {
+      const ctx = ensureAudio(); if (!ctx) return;
+      const t = ctx.currentTime;
+      [660, 880].forEach((f, i) => {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = "sine"; osc.frequency.setValueAtTime(f, t + i * 0.12);
+        g.gain.setValueAtTime(0.13, t + i * 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.2);
+        osc.connect(g); g.connect(ctx.destination); osc.start(t + i * 0.12); osc.stop(t + i * 0.12 + 0.22);
+      });
+    }
+
+    window.quickPlayGuest = async () => {
+      myAuthType = "guest"; myGoogleUid = "";
+      document.getElementById("photoUploadLabel")?.classList.add("hidden");
+      await joinWithProfile({ name: getGuestName(), xp: 0, authType: "guest", photo: GUEST_AVATAR });
+    };
+
+    window.loginWithGoogle = async () => {
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.addScope("email"); provider.addScope("profile");
+        const res = await signInWithPopup(auth, provider);
+        const u = res.user;
+        const displayName = u?.displayName || (u?.email ? u.email.split("@")[0] : "لاعب جوجل");
+        const key = `google_${u.uid}`;
+        let xp = 0, savedPhoto = localStorage.getItem(`t31_photo_${u.uid}`) || u?.photoURL || GUEST_AVATAR;
+        const snap = await get(ref(db, `players/${key}`)).catch(() => null);
+        if (snap?.exists()) {
+          const d = snap.val(); xp = Number(d.xp || 0);
+          if (d.photo && String(d.photo).length < 180000) savedPhoto = d.photo;
+        }
+        myAuthType = "google"; myGoogleUid = u.uid;
+        document.getElementById("photoUploadLabel")?.classList.remove("hidden");
+        await joinWithProfile({ name: displayName, email: u?.email || "", uid: u.uid, key, xp, authType: "google", photo: savedPhoto });
+      } catch {
+        document.getElementById("log").textContent = "تعذر تسجيل الدخول بحساب جوجل.";
+      }
+    };
+
+    window.handlePhotoUpload = async (ev) => {
+      if (myAuthType !== "google" || !myGoogleUid) return;
+      const file = ev.target?.files?.[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = String(reader.result || "");
+        if (!dataUrl.startsWith("data:image/")) return;
+        const safePhoto = dataUrl.length < 180000 ? dataUrl : GUEST_AVATAR;
+        localStorage.setItem(`t31_photo_${myGoogleUid}`, safePhoto);
+        if (roomId && myRole) await update(ref(db, `rooms/${roomId}/players/${myRole}`), { photo: safePhoto }).catch(() => {});
+        if (currentState) render(currentState);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.copyInvite = async () => {
+      if (!roomId) return;
+      const u = new URL(location.href); u.searchParams.set("invite", roomId);
+      const link = u.toString();
+      try { await navigator.clipboard.writeText(link); } catch {}
+      const box = document.getElementById("inviteLinkBox"), inp = document.getElementById("inviteLinkInput");
+      if (box && inp) { box.classList.remove("hidden"); inp.value = link; }
+    };
+
+    function initQuickChat() {
+      const wrap = document.getElementById("chatChips"), sWrap = document.getElementById("stickerRow");
+      if (wrap) {
+        wrap.innerHTML = "";
+        QUICK_MESSAGES.forEach((msg) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "chat-chip"; b.textContent = msg;
+          b.onclick = () => sendQuickMessage(msg); wrap.appendChild(b);
+        });
+      }
+      if (sWrap) {
+        sWrap.innerHTML = "";
+        QUICK_STICKERS.forEach((em) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "sticker-btn"; b.textContent = em;
+          b.onclick = () => sendQuickMessage(em, true); sWrap.appendChild(b);
+        });
+      }
+    }
+    async function sendQuickMessage(text, isSticker = false) {
+      if (!roomId || !myRole || !currentState) return;
+      await set(ref(db, `rooms/${roomId}/chat`), { from: myRole, sender: currentState.players?.[myRole]?.name || myRole, text, isSticker, ts: Date.now() }).catch(() => {});
+    }
+    function watchRoomChat(rId) {
+      if (chatUnsub) chatUnsub();
+      chatUnsub = onValue(ref(db, `rooms/${rId}/chat`), (snap) => {
+        const toast = document.getElementById("chatToast");
+        if (!toast || !snap.exists()) return;
+        const c = snap.val();
+        const who = c.from === myRole ? "أنت" : (c.sender || "الخصم");
+        toast.innerHTML = c.isSticker ? `💬 ${who}: <span style="font-size:24px;">${c.text}</span>` : `💬 ${who}: ${c.text}`;
+        toast.classList.remove("hidden");
+      });
+    }
+
+    async function findWaitingRoom(myKey = "") {
+      const snap = await get(ref(db, "rooms")).catch(() => null);
+      if (!snap?.exists()) return null;
+      const now = Date.now();
+      const found = Object.entries(snap.val()).find(([, r]) => {
+        if (!r || r.winner || r.status === "finished" || r.status !== "waiting") return false;
+        const p1 = r.players?.p1, p2 = r.players?.p2;
+        if (!((p1 && !p2) || (!p1 && p2))) return false;
+        const presentRole = p1 ? "p1" : "p2";
+        const pres = r.presence?.[presentRole];
+        if (pres && (pres.online === false || (now - (pres.ts || 0) > 20000))) return false;
+        const existingKey = (p1 || p2)?.key || sanitizeKey((p1 || p2)?.name || "");
+        return !(myKey && existingKey === myKey);
+      });
+      return found ? found[0] : null;
+    }
+
+    async function joinWithProfile(profile) {
+      ensureAudio();
+      const playerObj = {
+        name: profile.name, email: profile.email || "", uid: profile.uid || "",
+        key: profile.key || sanitizeKey(profile.name), xp: Number(profile.xp || 0),
+        authType: profile.authType || "guest",
+        photo: (profile.authType === "google" && profile.photo && String(profile.photo).length < 180000) ? profile.photo : GUEST_AVATAR
+      };
+
+      clearInterval(heartbeatTimer);
+      if (roomUnsub) roomUnsub(); if (chatUnsub) chatUnsub(); if (enemyPresenceUnsub) enemyPresenceUnsub();
+
+      const invite = getInviteCode();
+      let targetRoom = null;
+
+      if (invite) {
+        const invSnap = await get(ref(db, `rooms/${invite}`)).catch(() => null);
+        const invData = invSnap?.exists() ? invSnap.val() : null;
+        const isFinished = Boolean(invData?.winner || invData?.status === "finished");
+        if (invData && !isFinished) targetRoom = invite;
+      }
+
+      if (!targetRoom) {
+        targetRoom = await findWaitingRoom(playerObj.key);
+      }
+
+      if (!targetRoom) {
+        targetRoom = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
+        myRole = "p1";
+        const st = createFreshState("waiting");
+        st.players.p1 = playerObj;
+        await set(ref(db, `rooms/${targetRoom}`), st);
+      } else {
+        let roleAssigned = "";
+        await runTransaction(ref(db, `rooms/${targetRoom}`), (st) => {
+          if (!st || st.winner || st.status === "finished") return st;
+          const k1 = st.players?.p1?.key || sanitizeKey(st.players?.p1?.name || "");
+          const k2 = st.players?.p2?.key || sanitizeKey(st.players?.p2?.name || "");
+          if (!st.players?.p1 && k2 !== playerObj.key) {
+            roleAssigned = "p1"; st.players = { ...(st.players || {}), p1: playerObj };
+            st.status = st.players.p2 ? "playing" : "waiting"; return st;
+          }
+          if (!st.players?.p2 && k1 !== playerObj.key) {
+            roleAssigned = "p2"; st.players = { ...(st.players || {}), p2: playerObj };
+            st.status = "playing"; return st;
+          }
+          return st;
+        });
+        if (!roleAssigned) {
+          targetRoom = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
+          roleAssigned = "p1";
+          const st = createFreshState("waiting"); st.players.p1 = playerObj;
+          await set(ref(db, `rooms/${targetRoom}`), st);
+        }
+        myRole = roleAssigned;
+      }
+
+      roomId = targetRoom;
+      xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
+      localSelectedStep = null; localSelectedTurnId = -1;
+
+      document.getElementById("lobbyPanel").classList.add("hidden");
+      document.getElementById("newMatchBtn")?.classList.remove("hidden");
+      document.getElementById("chatBox")?.classList.remove("hidden");
+      initQuickChat(); watchRoomChat(roomId); setupPresence(roomId, myRole);
+
+      roomUnsub = onValue(ref(db, `rooms/${roomId}`), (snap) => {
+        if (!snap.exists()) return;
+        currentState = snap.val();
+        render(currentState);
+      });
+    }
+
+    function setupPresence(rId, role) {
+      const myPres = ref(db, `rooms/${rId}/presence/${role}`);
+      const writeAlive = () => set(myPres, { online: true, ts: Date.now() }).catch(() => {});
+      writeAlive();
+      onDisconnect(myPres).set({ online: false, ts: Date.now() });
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = setInterval(writeAlive, 4000);
+    }
+
+    function renderDie(el, val) {
+      el.innerHTML = "";
+      const v = Math.min(6, Math.max(1, Number(val) || 1));
+      const on = new Set(PIP_MAP[v]);
+      for (let i = 0; i < 9; i++) {
+        const s = document.createElement("span"); s.className = "pip" + (on.has(i) ? " on" : ""); el.appendChild(s);
+      }
+    }
+
+    function renderHalf(id, pts, isTop, st) {
+      const el = document.getElementById(id); el.innerHTML = "";
+      pts.forEach((ptId, idx) => {
+        const c1 = (st.pieces?.p1 || []).filter((s) => stepToPoint("p1", s) === ptId).length;
+        const c2 = (st.pieces?.p2 || []).filter((s) => stepToPoint("p2", s) === ptId).length;
+        const div = document.createElement("div");
+        const isAlt = isTop ? (idx % 2 === 1) : (idx % 2 === 0);
+        div.className = "pt " + (isTop ? "top" : "bot") + (isAlt ? " alt" : "");
+        div.innerHTML = `<span class="pt-num">${ptId === 1 ? "0 (1)" : ptId === 24 ? "0 (24)" : ptId}</span>`;
+        const stack = document.createElement("div"); stack.className = "stack";
+        const draw = (count, cls) => {
+          for (let k = 0; k < Math.min(count, 6); k++) {
+            const ch = document.createElement("div"); ch.className = `checker ${cls}`;
+            if (k === Math.min(count, 6) - 1 && count > 1) ch.textContent = count;
+            stack.appendChild(ch);
+          }
+        };
+        if (c1) draw(c1, "w"); if (c2) draw(c2, "b");
+        div.appendChild(stack); el.appendChild(div);
+      });
+    }
+
+    function render(st) {
+      const p1 = st.players?.p1 || null;
+      let p2 = st.players?.p2 || null;
+      if (p1 && p2 && (p1.key || p1.name) === (p2.key || p2.name)) p2 = null;
+
+      document.getElementById("p1Name").textContent = p1?.name || "بانتظار لاعب";
+      document.getElementById("p2Name").textContent = p2?.name || "بانتظار لاعب";
+      document.getElementById("p1Avatar").src = p1?.photo || GUEST_AVATAR;
+      document.getElementById("p2Avatar").src = p2?.photo || GUEST_AVATAR;
+
+      const s1 = Number(st.matchScores?.p1 || 0), s2 = Number(st.matchScores?.p2 || 0);
+      document.getElementById("p1MatchScore").textContent = String(s1);
+      document.getElementById("p2MatchScore").textContent = String(s2);
+
+      renderHalf("topLeft", TOP_LEFT, true, st);
+      renderHalf("topRight", TOP_RIGHT, true, st);
+      renderHalf("botLeft", BOT_LEFT, false, st);
+      renderHalf("botRight", BOT_RIGHT, false, st);
+
+      const banner = document.getElementById("roundBanner");
+      const statusText = document.getElementById("statusText");
+      const rollBtn = document.getElementById("rollBtn");
+
+      if (st.winner && st.status === "finished" && p1 && p2) {
+        banner.classList.remove("hidden");
+        const wName = st.players?.[st.winner]?.name || st.winner;
+        document.getElementById("roundBannerTitle").textContent = `انتهى الجيم — الفائز: ${wName}`;
+        document.getElementById("roundBannerSub").textContent = `النتيجة النهائية: ${p1.name} (${s1}) — ${p2.name} (${s2})`;
+        document.getElementById("rematchBtn").classList.remove("hidden");
+        statusText.textContent = `الفائز: ${wName} (+${st.rewardPoints || 31} نقطة)`;
+        rollBtn.disabled = true;
+      } else {
+        banner.classList.add("hidden");
+        if (!p1 || !p2) {
+          statusText.textContent = `غرفة ${roomId} — في انتظار اللاعب الثاني`;
+          rollBtn.disabled = true;
+        } else if (st.phase === "opening_roll") {
+          const myRoll = myRole ? st.openingRolls?.[myRole] : null;
+          statusText.textContent = `قرعة بزهرين (جولة ${st.openingRound || 1}): ${p1.name} vs ${p2.name}`;
+          rollBtn.disabled = !myRole || typeof myRoll === "number";
+          rollBtn.textContent = typeof myRoll === "number" ? "تم رمي القرعة — بانتظار الخصم" : "رمي القرعة";
+          document.getElementById("resetOpeningBtn")?.classList.remove("hidden");
+        } else {
+          const isMine = st.turn === myRole;
+          document.getElementById("resetOpeningBtn")?.classList.add("hidden");
+          statusText.textContent = isMine ? `دورك أنت (${st.phase === "roll" ? "ارمِ الزهر" : "حرّك حجرك"})` : `في انتظار ${st.players[st.turn].name}`;
+          rollBtn.disabled = !(isMine && st.phase === "roll");
+          rollBtn.textContent = "رمي الزهر";
+        }
+      }
+
+      const pip1 = calcRemainingPip(st.pieces?.p1 || initialPieces().p1);
+      const pip2 = calcRemainingPip(st.pieces?.p2 || initialPieces().p2);
+      document.getElementById("p1PipBadge").textContent = `أبيض متبقي: ${pip1}`;
+      document.getElementById("p2PipBadge").textContent = `أسود متبقي: ${pip2}`;
+      document.getElementById("pipDiffBadge").textContent = pip1 === pip2 ? "تعادل في الخطوات" : (pip1 < pip2 ? `الأبيض متقدم بـ ${pip2 - pip1}` : `الأسود متقدم بـ ${pip1 - pip2}`);
+      document.getElementById("log").textContent = st.lastMove || "";
+    }
+
+    window.handleRoll = async () => {
+      if (!roomId || !myRole || !currentState?.players?.p1 || !currentState?.players?.p2) return;
+      const pair = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
+      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+        if (!st || st.winner || st.phase !== "opening_roll") return st;
+        const rolls = { p1: st.openingRolls?.p1 ?? null, p2: st.openingRolls?.p2 ?? null };
+        if (rolls[myRole] !== null) return st;
+        rolls[myRole] = pair[0] + pair[1];
+        st.openingRolls = rolls;
+        if (typeof rolls.p1 === "number" && typeof rolls.p2 === "number") {
+          if (rolls.p1 === rolls.p2) {
+            st.openingRound = (st.openingRound || 1) + 1;
+            st.openingRolls = { p1: null, p2: null };
+            st.lastMove = `تعادل في القرعة (${rolls.p1}-${rolls.p2}) — ارميا من جديد`;
+          } else {
+            st.turn = rolls.p1 > rolls.p2 ? "p1" : "p2";
+            st.phase = "roll"; st.status = "playing"; st.turnStartedAt = Date.now();
+            st.lastMove = `يبدأ ${st.players[st.turn].name}`;
+          }
+        }
+        return st;
+      });
+    };
+
+    window.resetOpeningRoll = async () => {
+      if (!roomId || !currentState || currentState.winner) return;
+      await update(ref(db, `rooms/${roomId}`), {
+        phase: "opening_roll", openingRolls: { p1: null, p2: null },
+        openingRound: (currentState.openingRound || 1) + 1, lastMove: "تمت إعادة القرعة"
+      }).catch(() => {});
+    };
+
+    window.handleRequestRematch = async () => {
+      if (!roomId || !myRole) return;
+      const fresh = createFreshState("waiting");
+      fresh.players = { p1: currentState?.players?.[myRole] || null, p2: null };
+      await set(ref(db, `rooms/${roomId}`), fresh).catch(() => {});
+    };
+
+    window.startFreshMatch = async () => {
+      clearInterval(heartbeatTimer);
+      if (roomUnsub) roomUnsub(); if (chatUnsub) chatUnsub();
+      if (roomId && myRole) await set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
+      try {
+        const url = new URL(location.href);
+        url.searchParams.delete("invite"); url.searchParams.delete("room");
+        history.replaceState({}, "", url.toString());
+      } catch {}
+      roomId = ""; myRole = ""; currentState = null;
+      document.getElementById("newMatchBtn")?.classList.add("hidden");
+      document.getElementById("chatBox")?.classList.add("hidden");
+      document.getElementById("roundBanner")?.classList.add("hidden");
+      document.getElementById("lobbyPanel").classList.remove("hidden");
+      document.getElementById("statusText").textContent = "اختر الدخول كضيف أو الدخول بحساب جوجل";
+    };
+
+    setInterval(() => {
+      if (!currentState?.turnStartedAt || currentState.winner) return;
+      const left = Math.max(0, Math.ceil(TURN_SECONDS - (Date.now() - currentState.turnStartedAt) / 1000));
+      document.getElementById("timerText").textContent = String(left);
+      document.getElementById("timerRing").style.strokeDashoffset = String(RING_LEN * (1 - left / TURN_SECONDS));
+    }, 250);
+  </script>
+</body>
+</html>
