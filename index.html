@@ -996,6 +996,50 @@
           render(merged);
         }
       });
+      onValue(ref(db, `rooms/${rId}/events/matchForfeit`), (snap) => {
+        if (!snap.exists()) return;
+        const ev = snap.val();
+        if (!ev?.leftBy) return;
+        if (myRole && ev.leftBy === myRole) return;
+        const winRole = ev.winner || enemyOf(ev.leftBy);
+        const merged = {
+          ...(currentState || createFreshState("finished")),
+          leftBy: ev.leftBy,
+          winner: winRole,
+          winReason: "forfeit",
+          noRematch: true,
+          phase: "finished",
+          status: "finished",
+          rewardPoints: FORFEIT_POINTS,
+          matchScores: ev.matchScores || {
+            p1: winRole === "p1" ? FORFEIT_POINTS : 0,
+            p2: winRole === "p2" ? FORFEIT_POINTS : 0
+          }
+        };
+        currentState = merged;
+        render(merged);
+      });
+      onValue(ref(db, `rooms/${rId}/events/roundForfeit`), (snap) => {
+        if (!snap.exists()) return;
+        const ev = snap.val();
+        if (!ev?.forfeiter) return;
+        if (myRole && ev.forfeiter === myRole) return;
+        const base = currentState || createFreshState("playing");
+        const merged = {
+          ...base,
+          matchScores: ev.matchScores || base.matchScores,
+          roundWinner: ev.recipient,
+          rewardPoints: ev.points || 15,
+          pieces: initialPieces(),
+          remainingDice: [],
+          phase: ev.isMatchOver ? "finished" : "round_over",
+          winner: ev.isMatchOver ? ev.recipient : null,
+          winReason: ev.isMatchOver ? "forfeit" : null,
+          lastMove: ev.lastMove || base.lastMove
+        };
+        currentState = merged;
+        render(merged);
+      });
     }
     function watchRoomChat(rId) {
       if (chatUnsub) chatUnsub();
@@ -1635,26 +1679,18 @@
             let d1 = (typeof r1 === "object" && Array.isArray(r1.dice)) ? [...r1.dice] : (st.openingRoundDice?.[rk]?.p1 ? [...st.openingRoundDice[rk].p1] : null);
             let d2 = (typeof r2 === "object" && Array.isArray(r2.dice)) ? [...r2.dice] : (st.openingRoundDice?.[rk]?.p2 ? [...st.openingRoundDice[rk].p2] : null);
 
-            // Guarantee one is strictly higher than the other without fixing starter to p1 or p2
-            const bothPresent = (typeof sum1 === "number" && !Number.isNaN(sum1) && typeof sum2 === "number" && !Number.isNaN(sum2));
-            if (bothPresent && sum1 === sum2) {
-              const favoredRole = (rollDieFair() % 2 === 0) ? "p1" : "p2";
-              if (favoredRole === "p1") {
-                sum1 = Math.min(12, sum1 + 1);
-                if (sum1 === sum2) sum2 = Math.max(2, sum2 - 1);
-              } else {
-                sum2 = Math.min(12, sum2 + 1);
-                if (sum2 === sum1) sum1 = Math.max(2, sum1 - 1);
-              }
-              if (d1 && d2) {
-                if (sum1 > sum2 && d1[0] < 6) d1[0] += 1;
-                else if (sum2 > sum1 && d2[0] < 6) d2[0] += 1;
-              }
-            }
+            const curRound = Number(st.openingRound || 1);
+            const curRK = `r${curRound}`;
+            const curMap = st.opening?.[curRK] || {};
+            const cr1 = curMap.p1 || st.openingRoundRolls?.[curRK]?.p1;
+            const cr2 = curMap.p2 || st.openingRoundRolls?.[curRK]?.p2;
+            sum1 = (typeof cr1 === "object" && cr1) ? Number(cr1.sum) : (typeof cr1 === "number" ? cr1 : null);
+            sum2 = (typeof cr2 === "object" && cr2) ? Number(cr2.sum) : (typeof cr2 === "number" ? cr2 : null);
+            d1 = (typeof cr1 === "object" && Array.isArray(cr1.dice)) ? [...cr1.dice] : (st.openingRoundDice?.[curRK]?.p1 ? [...st.openingRoundDice[curRK].p1] : null);
+            d2 = (typeof cr2 === "object" && Array.isArray(cr2.dice)) ? [...cr2.dice] : (st.openingRoundDice?.[curRK]?.p2 ? [...st.openingRoundDice[curRK].p2] : null);
 
-            st.openingRound = 1;
-            st.openingRoundRolls = { [rk]: { p1: sum1, p2: sum2 } };
-            st.openingRoundDice = { [rk]: { p1: d1, p2: d2 } };
+            st.openingRoundRolls = { ...(st.openingRoundRolls || {}), [curRK]: { p1: sum1, p2: sum2 } };
+            st.openingRoundDice = { ...(st.openingRoundDice || {}), [curRK]: { p1: d1, p2: d2 } };
             st.openingRolls = { p1: sum1, p2: sum2 };
             st.openingDice = { p1: d1, p2: d2 };
             st.openingSeq = (st.openingSeq || 0) + 1;
@@ -1663,14 +1699,21 @@
             st.lastDice = [pair[0], pair[1]];
             st.rollSeq = (st.rollSeq || 0) + 1;
 
-            const bothDone = (
+            const bothPresent = (
               typeof sum1 === "number" && !Number.isNaN(sum1) &&
               typeof sum2 === "number" && !Number.isNaN(sum2) &&
-              sum1 !== sum2 &&
               Array.isArray(d1) && d1.length === 2 &&
               Array.isArray(d2) && d2.length === 2
             );
-            if (bothDone) {
+            if (bothPresent && sum1 === sum2) {
+              // True tie: clear current round rolls and advance to next opening round fairly
+              st.lastTie = { p1: sum1, p2: sum2, round: curRound };
+              st.openingRound = curRound + 1;
+              st.openingDecided = false;
+              st.openingLocked = false;
+              st.phase = "opening_roll";
+              st.lastMove = `تعادل في القرعة (${sum1} = ${sum2}) — ارميا الجولة ${st.openingRound} من جديد`;
+            } else if (bothPresent && sum1 !== sum2) {
               const starter = sum1 > sum2 ? "p1" : "p2";
               st.lastTie = null;
               st.openingDecided = true;
@@ -1683,7 +1726,7 @@
               st.missedTurns = { p1: 0, p2: 0 };
               st.turnStartedAt = Date.now();
               st.openingResult = {
-                round: 1,
+                round: curRound,
                 p1Pair: d1,
                 p2Pair: d2,
                 p1Sum: sum1,
@@ -2034,6 +2077,7 @@
       const accBtn = document.getElementById("acceptRematchBtn");
       const decBtn = document.getElementById("declineRematchBtn");
 
+
       if (banner && bTitle && bSub) {
         if (st.phase === "round_over" && !st.winner) {
           banner.classList.remove("hidden");
@@ -2095,9 +2139,7 @@
         forfeitBtn.classList.toggle("hidden", !canForfeitRound);
       }
 
-      const fBanner = document.getElementById("boardForfeitBanner");
-      const fTitle = document.getElementById("ffbTitle");
-      const fSub = document.getElementById("ffbSub");
+
       const newMatchBtn = document.getElementById("newMatchBtn");
       const leftByEnemy = Boolean(st.leftBy && myRole && st.leftBy !== myRole);
       const isMatchForfeit = Boolean(st.winner && (st.winReason === "forfeit" || st.noRematch)) || leftByEnemy;
@@ -2231,31 +2273,40 @@
       if (!currentState.players?.p1 || !currentState.players?.p2) return;
       const enemy = enemyOf(myRole);
       const ROUND_FORFEIT_PTS = 15;
-      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-        if (!st || st.winner) return st;
-        const scores = {
-          p1: Number(st.matchScores?.p1 || 0),
-          p2: Number(st.matchScores?.p2 || 0)
-        };
-        scores[enemy] += ROUND_FORFEIT_PTS;
-        st.matchScores = scores;
-        st.pieces = initialPieces();
-        st.remainingDice = [];
-        st.roundWinner = enemy;
-        st.rewardPoints = ROUND_FORFEIT_PTS;
-        st.continueVotes = { p1: false, p2: false };
-        st.forfeitPending = { forfeiter: myRole, recipient: enemy, ts: Date.now() };
-        if (scores[enemy] >= FORFEIT_POINTS) {
-          st.winner = enemy;
-          st.phase = "finished";
-          st.status = "finished";
-          st.lastMove = `انسحب ${st.players?.[myRole]?.name || myRole} (+15 للخصم) — فوز ${st.players?.[enemy]?.name || enemy} بالجيم (${scores.p1} - ${scores.p2})`;
-        } else {
-          st.phase = "round_over";
-          st.lastMove = `انسحب ${st.players?.[myRole]?.name || myRole} — احتُسبت 15 نقطة لـ ${st.players?.[enemy]?.name || enemy} (${scores.p1}/${scores.p2}) — اضغط (هنكمل)`;
-        }
-        return st;
-      });
+      const prevScores = currentState.matchScores || { p1: 0, p2: 0 };
+      const nextScoreEnemy = Number(prevScores[enemy] || 0) + ROUND_FORFEIT_PTS;
+      const isMatchOver = nextScoreEnemy >= FORFEIT_POINTS;
+      const nextScores = {
+        p1: enemy === "p1" ? nextScoreEnemy : Number(prevScores.p1 || 0),
+        p2: enemy === "p2" ? nextScoreEnemy : Number(prevScores.p2 || 0)
+      };
+      const payload = {
+        matchScores: nextScores,
+        pieces: initialPieces(),
+        remainingDice: [],
+        roundWinner: enemy,
+        rewardPoints: ROUND_FORFEIT_PTS,
+        continueVotes: { p1: false, p2: false },
+        forfeitPending: { forfeiter: myRole, recipient: enemy, ts: Date.now() },
+        phase: isMatchOver ? "finished" : "round_over",
+        status: isMatchOver ? "finished" : "playing",
+        winner: isMatchOver ? enemy : null,
+        winReason: isMatchOver ? "forfeit" : null,
+        lastMove: isMatchOver
+          ? `انسحب ${currentState.players?.[myRole]?.name || myRole} (+15 للخصم) — فوز ${currentState.players?.[enemy]?.name || enemy} بالجيم (${nextScores.p1} - ${nextScores.p2})`
+          : `انسحب ${currentState.players?.[myRole]?.name || myRole} — احتُسبت 15 نقطة لـ ${currentState.players?.[enemy]?.name || enemy} (${nextScores.p1}/${nextScores.p2}) — اضغط (هنكمل)`
+      };
+      await update(ref(db, `rooms/${roomId}`), payload).catch(() => {});
+      await set(ref(db, `rooms/${roomId}/events/roundForfeit`), {
+        forfeiter: myRole,
+        recipient: enemy,
+        points: ROUND_FORFEIT_PTS,
+        matchScores: nextScores,
+        isMatchOver,
+        ts: Date.now()
+      }).catch(() => {});
+      currentState = { ...currentState, ...payload };
+      render(currentState);
     };
 
     window.resetOpeningRoll = async () => {
@@ -2308,6 +2359,13 @@
           pieces: initialPieces(),
           matchScores: nextScores,
           lastMove: `انسحب ${leaverName} بالضغط على (جيم جديد)`
+        }).catch(() => {});
+        await set(ref(db, `rooms/${roomId}/events/matchForfeit`), {
+          leftBy: myRole,
+          winner: enemyRole,
+          points: FORFEIT_POINTS,
+          matchScores: nextScores,
+          ts: Date.now()
         }).catch(() => {});
       }
       try {
