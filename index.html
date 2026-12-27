@@ -373,6 +373,7 @@
         <button id="resetOpeningBtn" class="chip hidden" onclick="resetOpeningRoll()">إعادة القرعة</button>
         <button id="bearOffBtn" class="sec hidden" style="padding:6px 12px;font-size:13px;" onclick="handleBearOffClick()">قش</button>
         <button id="forfeitRoundBtn" class="chip hidden" style="background:#b45309;color:#fef3c7;border:1px solid #fbbf24;" onclick="handleForfeitRound()">إنهاء الدور (15 للخصم)</button>
+        <div id="boardToast" class="board-toast hidden" style="position:static;transform:none;animation:none;pointer-events:none;padding:4px 10px;font-size:12px;border-radius:999px;"></div>
         <span id="diceInfo" style="font-size:13px;color:#cbd5e1;">المتبقي: []</span>
       </div>
       <div class="pip-box">
@@ -383,11 +384,10 @@
     </div>
 
     <div class="board-frame">
-      <div id="boardToast" class="board-toast hidden"></div>
       <div id="boardForfeitBanner" class="board-forfeit-banner hidden">
         <div id="ffbTitle" class="ffb-title">الخصم انسحب من الجيم</div>
         <div id="ffbSub" class="ffb-sub">تمت إعادة رص الحجارة في البداية، ولا يمكن اللعب مع نفس الخصم مرة أخرى.</div>
-        <button type="button" class="sec" onclick="startFreshMatch()">جيم جديد</button>
+        <button type="button" class="sec" onclick="document.getElementById('boardForfeitBanner')?.classList.add('hidden'); startFreshMatch();">جيم جديد</button>
       </div>
       <div class="board-inner">
         <div class="half">
@@ -419,7 +419,7 @@
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">تصميم وتطوير:أحمد القطان</div>
+    <div class="dev-footer">تصميم وتطوير: أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -1115,7 +1115,7 @@
         if (!currentState || currentState.winner) return;
         const bothExist = Boolean(currentState.players?.p1 && currentState.players?.p2);
         if (!bothExist) return;
-        const stale = !p || p.online === false || (Date.now() - (p.ts || 0) > 8500);
+        const stale = !p || p.online === false || (Date.now() - (p.ts || 0) > 22000);
         if (!stale) return;
         await runTransaction(ref(db, `rooms/${rId}`), (st) => {
           if (!st || st.winner) return st;
@@ -1684,11 +1684,9 @@
         const missed = { ...(st.missedTurns || { p1: 0, p2: 0 }) };
         missed[activeRole] = (missed[activeRole] || 0) + 1;
         st.missedTurns = missed;
+        // Do not auto-forfeit match on 25s timer expiry; just rotate turn cleanly
         if (missed[activeRole] >= MAX_MISSED_TURNS) {
-          const winRole = enemyOf(activeRole);
-          st.winner = winRole; st.rewardPoints = FORFEIT_POINTS; st.phase = "finished"; st.status = "finished";
-          st.lastMove = `استبعاد ${st.players?.[activeRole]?.name || activeRole} — فوز ${st.players?.[winRole]?.name || winRole}`;
-          return st;
+          st.missedTurns = { p1: 0, p2: 0 };
         }
         if (st.phase === "roll") rollIntoState(st, activeRole);
         else if (st.phase === "move") applyAutoRandomMove(st, activeRole);
@@ -1922,13 +1920,12 @@
         newMatchBtn.style.outline = isMatchForfeit ? "2px solid #fbbf24" : "";
       }
 
-      const m1 = st.missedTurns?.p1 || 0, m2 = st.missedTurns?.p2 || 0;
-      const missInfo = (p1 && p2 && !st.winner && st.phase !== "opening_roll" && st.phase !== "round_over") ? ` | غياب: ${p1.name} (${m1}/3) - ${p2.name} (${m2}/3)` : "";
       const or = st.openingResult;
       const openSummary = (or && (Date.now() - (or.ts || 0) < 30000))
         ? ` | نتيجة القرعة: ${p1?.name || "p1"} [${(or.p1Pair||[]).join("+")}=${or.p1Sum}] × ${p2?.name || "p2"} [${(or.p2Pair||[]).join("+")}=${or.p2Sum}]`
         : "";
-      document.getElementById("log").textContent = (st.lastMove || "") + openSummary + missInfo;
+      const cleanMove = (st.lastMove || "").includes("خروج الخصم") ? "" : (st.lastMove || "");
+      document.getElementById("log").textContent = cleanMove + openSummary;
     }
 
     window.handleContinueRound = async () => {
@@ -2072,6 +2069,8 @@ st.openingRound = (st.openingRound || 1) + 1;
       document.getElementById("photoUploadLabel")?.classList.add("hidden");
       document.getElementById("newMatchBtn")?.classList.add("hidden");
       document.getElementById("chatBox")?.classList.add("hidden");
+      document.getElementById("boardForfeitBanner")?.classList.add("hidden");
+      document.getElementById("roundBanner")?.classList.add("hidden");
       document.getElementById("lobbyPanel").classList.remove("hidden");
       document.getElementById("statusText").textContent = "اختر الدخول كضيف أو الدخول بحساب جوجل";
     };
@@ -2093,7 +2092,7 @@ st.openingRound = (st.openingRound || 1) + 1;
       try {
         const snap = await get(ref(db, `rooms/${roomId}/presence/${enemyOf(myRole)}`));
         const p = snap.exists() ? snap.val() : null;
-        if (!p || p.online === false || (Date.now() - (p.ts || 0) > 10000)) {
+        if (!p || p.online === false || (Date.now() - (p.ts || 0) > 25000)) {
           await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
             if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
             const scores = { p1: Number(st.matchScores?.p1 || 0), p2: Number(st.matchScores?.p2 || 0) };
