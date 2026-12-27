@@ -255,8 +255,10 @@
       body { padding: 8px; }
       .box { padding: 10px; }
       .board-frame { padding: 7px; }
-      .board-inner { height: 310px; min-height: 310px; max-height: 310px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
-      .checker { width: 19px; min-width: 19px; max-width: 19px; height: 19px; min-height: 19px; max-height: 19px; aspect-ratio: 1 / 1; flex: 0 0 19px; font-size: 8.5px; }
+      .board-inner { height: 340px; min-height: 340px; max-height: 340px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
+      .checker { width: 21px; min-width: 21px; max-width: 21px; height: 21px; min-height: 21px; max-height: 21px; aspect-ratio: 1 / 1; flex: 0 0 21px; font-size: 9px; }
+      .stack .checker + .checker { margin-top: -5px; }
+      .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: -5px; }
       .pt.top .checker { margin-top: 1px; }
       .pt.bot .checker { margin-bottom: 1px; }
       .players-bar { gap: 5px; margin-bottom: 6px; }
@@ -296,14 +298,14 @@
     .pt.alt .pt-num { color: #3a1d0c; }
 
     .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; margin-top: 2px; overflow: visible; }
-    .stack .checker + .checker { margin-top: -11px; }
+    .stack .checker + .checker { margin-top: -7px; }
     .pt.bot .stack { flex-direction: column-reverse; margin-top: 0; margin-bottom: 2px; }
-    .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: -11px; }
+    .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: -7px; }
 
     .checker {
-      width: 22px; min-width: 22px; max-width: 22px;
-      height: 22px; min-height: 22px; max-height: 22px;
-      aspect-ratio: 1 / 1; flex: 0 0 22px; border-radius: 50%;
+      width: 25px; min-width: 25px; max-width: 25px;
+      height: 25px; min-height: 25px; max-height: 25px;
+      aspect-ratio: 1 / 1; flex: 0 0 25px; border-radius: 50%;
       display: grid; place-items: center; font-size: 9px; font-weight: 900;
       box-shadow: 0 2px 3px rgba(0,0,0,.45), inset 0 1.5px 1.5px rgba(255,255,255,.45);
       position: relative;
@@ -471,12 +473,12 @@
       </div>
     </div>
 
-    <div id="chatBox" class="hidden" style="margin-top:8px;position:relative;">
-      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;">
-        <button id="rollBtn" onclick="handleRoll()" disabled style="flex:1;min-width:130px;padding:10px 14px;border-radius:999px;font-size:14px;">رمي القرعة</button>
-        <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="chip" style="border-radius:999px;padding:7px 14px;background:#1e293b;border:1.5px solid #38bdf8;color:#e0f2fe;" onclick="toggleChatPopover('msg')">☁️ رسائل</button>
-          <button type="button" class="chip" style="border-radius:999px;padding:7px 14px;background:#1e293b;border:1.5px solid #fbbf24;color:#fef3c7;" onclick="toggleChatPopover('stk')">☁️ صور</button>
+    <div id="chatBox" class="hidden" style="margin-top:8px;position:sticky;bottom:0;z-index:20;background:#1e293b;padding:6px 0 4px;">
+      <div class="bottom-controls-row" style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:nowrap;width:100%;">
+        <button id="rollBtn" onclick="handleRoll()" disabled style="flex:1 1 auto;min-width:0;padding:11px 12px;border-radius:999px;font-size:14px;white-space:nowrap;">رمي القرعة</button>
+        <div style="display:flex;gap:6px;align-items:center;flex:0 0 auto;">
+          <button type="button" class="chip" style="border-radius:999px;padding:8px 12px;background:#1e293b;border:1.5px solid #38bdf8;color:#e0f2fe;white-space:nowrap;" onclick="toggleChatPopover('msg')">☁️ رسائل</button>
+          <button type="button" class="chip" style="border-radius:999px;padding:8px 12px;background:#1e293b;border:1.5px solid #fbbf24;color:#fef3c7;white-space:nowrap;" onclick="toggleChatPopover('stk')">☁️ صور</button>
         </div>
       </div>
       <div id="msgPopover" class="panel hidden" style="margin-top:6px;">
@@ -1784,12 +1786,26 @@
           rollBtn.disabled = false;
         }
       } else if (currentState.phase === "roll" && currentState.turn === myRole) {
-        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-          if (!st || st.winner || st.phase !== "roll" || st.turn !== myRole) return st;
-          st.missedTurns = { ...(st.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
-          rollIntoState(st, myRole);
-          return st;
-        });
+        const rollBtn = document.getElementById("rollBtn");
+        if (rollBtn) rollBtn.disabled = true;
+        try {
+          const txRes = await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+            if (!st || st.winner || st.phase !== "roll" || st.turn !== myRole) return st;
+            st.missedTurns = { ...(st.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
+            rollIntoState(st, myRole);
+            return st;
+          });
+          if (txRes?.committed && txRes.snapshot?.exists()) {
+            currentState = txRes.snapshot.val();
+            render(currentState);
+          } else if (currentState?.phase === "roll" && currentState?.turn === myRole && rollBtn) {
+            rollBtn.disabled = false;
+          }
+        } catch {
+          if (rollBtn && currentState?.phase === "roll" && currentState?.turn === myRole) {
+            rollBtn.disabled = false;
+          }
+        }
       }
     };
 
