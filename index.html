@@ -384,7 +384,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getDatabase, ref, set, get, update, onValue, runTransaction, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, set, get, update, remove, onValue, runTransaction, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
     const firebaseConfig = {
@@ -568,14 +568,15 @@
         ghost.style.margin = "0";
         ghost.style.zIndex = "40";
         ghost.style.pointerEvents = "none";
-        ghost.style.transition = "transform 220ms cubic-bezier(.22,.8,.36,1), opacity 220ms ease";
+        ghost.style.transition = "transform 440ms cubic-bezier(.2, .72, .25, 1), opacity 440ms ease";
         document.body.appendChild(ghost);
         const dx = (tRect.left + tRect.width / 2 - fRect.width / 2) - fRect.left;
         const dy = (tRect.top + tRect.height / 2 - fRect.height / 2) - fRect.top;
+        void ghost.offsetWidth;
         requestAnimationFrame(() => {
-          ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+          ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.04)`;
         });
-        setTimeout(() => { ghost.remove(); }, 250);
+        setTimeout(() => { ghost.remove(); }, 460);
       } catch {}
     }
 
@@ -844,32 +845,66 @@
       });
     }
 
-    async function findWaitingRoom(myKey = "") {
+    function saveSessionRoom(rId, role, key) {
       try {
-        const snap = await get(ref(db, "rooms"));
+        sessionStorage.setItem("t31_room_session", JSON.stringify({ roomId: rId, role, key, ts: Date.now() }));
+      } catch {}
+    }
+    function clearSessionRoom() {
+      try { sessionStorage.removeItem("t31_room_session"); } catch {}
+    }
+    function readSessionRoom() {
+      try {
+        const raw = sessionStorage.getItem("t31_room_session");
+        if (!raw) return null;
+        const d = JSON.parse(raw);
+        if (!d?.roomId || !d?.role) return null;
+        if (Date.now() - (d.ts || 0) > 15 * 60 * 1000) return null;
+        return d;
+      } catch { return null; }
+    }
+
+    async function claimFromMatchQueue(myKey = "") {
+      try {
+        const snap = await get(ref(db, "matchmaking/waiting"));
         if (!snap.exists()) return null;
         const now = Date.now();
-        const candidates = Object.entries(snap.val()).filter(([, r]) => {
-          if (!r || r.winner || r.status !== "waiting") return false;
-          const p1 = r.players?.p1, p2 = r.players?.p2;
-          const oneSlotOpen = (p1 && !p2) || (!p1 && p2);
-          if (!oneSlotOpen) return false;
-          const presentRole = p1 ? "p1" : "p2";
-          const pres = r.presence?.[presentRole];
-          if (!pres || pres.online !== true || (now - (pres.ts || 0) > 12000)) return false;
-          const existingKey = (p1 || p2)?.key || sanitizeKey((p1 || p2)?.name || "");
-          if (myKey && existingKey === myKey) return false;
-          return true;
-        });
-        candidates.sort((a, b) => {
-          const roleA = a[1].players?.p1 ? "p1" : "p2";
-          const roleB = b[1].players?.p1 ? "p1" : "p2";
-          return (b[1].presence?.[roleB]?.ts || 0) - (a[1].presence?.[roleA]?.ts || 0);
-        });
-        return candidates.length ? candidates[0][0] : null;
+        const entries = Object.entries(snap.val() || {})
+          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && (now - (item.ts || 0) <= 25000))
+          .sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
+
+        for (const [entryKey, item] of entries) {
+          let claimed = null;
+          await runTransaction(ref(db, `matchmaking/waiting/${entryKey}`), (cur) => {
+            if (!cur || cur.claimedBy) return cur;
+            if (now - (cur.ts || 0) > 25000) return null;
+            claimed = cur.roomId;
+            return null;
+          });
+          if (claimed) return claimed;
+        }
+        return null;
       } catch {
         return null;
       }
+    }
+
+    async function publishToMatchQueue(rId, myKey) {
+      if (!rId || !myKey) return;
+      const qRef = ref(db, `matchmaking/waiting/${myKey}`);
+      await set(qRef, { roomId: rId, key: myKey, ts: Date.now() }).catch(() => {});
+      onDisconnect(qRef).remove().catch(() => {});
+    }
+
+    async function removeFromMatchQueue(myKey) {
+      if (!myKey) return;
+      await remove(ref(db, `matchmaking/waiting/${myKey}`)).catch(() => {});
+    }
+
+    async function findWaitingRoom(myKey = "") {
+      const queued = await claimFromMatchQueue(myKey);
+      if (queued) return queued;
+      return null;
     }
 
     async function joinWithProfile(profile) {
@@ -896,7 +931,28 @@
       }
 
       const invite = getInviteCode();
-      let targetRoom = invite || (await findWaitingRoom(playerObj.key));
+      let targetRoom = invite || null;
+      let restoredRole = "";
+
+      if (!invite) {
+        const saved = readSessionRoom();
+        if (saved && saved.key === playerObj.key) {
+          const sSnap = await get(ref(db, `rooms/${saved.roomId}`)).catch(() => null);
+          if (sSnap && sSnap.exists()) {
+            const sData = sSnap.val();
+            const mySlot = sData.players?.[saved.role];
+            const slotKey = mySlot?.key || sanitizeKey(mySlot?.name || "");
+            if (!sData.winner && slotKey === playerObj.key) {
+              targetRoom = saved.roomId;
+              restoredRole = saved.role;
+            }
+          }
+        }
+      }
+
+      if (!targetRoom) {
+        targetRoom = await findWaitingRoom(playerObj.key);
+      }
 
       if (targetRoom && !invite) {
         const checkSnap = await get(ref(db, `rooms/${targetRoom}/players`)).catch(() => null);
@@ -910,12 +966,20 @@
         }
       }
 
-      if (!targetRoom) {
+      if (restoredRole) {
+        myRole = restoredRole;
+        await update(ref(db, `rooms/${targetRoom}/players/${myRole}`), playerObj).catch(() => {});
+        if (myRole === "p1") {
+          const curSnap = await get(ref(db, `rooms/${targetRoom}/players/p2`)).catch(() => null);
+          if (!curSnap || !curSnap.exists()) await publishToMatchQueue(targetRoom, playerObj.key);
+        }
+      } else if (!targetRoom) {
         targetRoom = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
         myRole = "p1";
         const st = createFreshState("waiting");
         st.players.p1 = playerObj;
         await set(ref(db, `rooms/${targetRoom}`), st);
+        await publishToMatchQueue(targetRoom, playerObj.key);
       } else {
         let roleAssigned = "";
         await runTransaction(ref(db, `rooms/${targetRoom}`), (st) => {
@@ -951,9 +1015,15 @@
           await set(ref(db, `rooms/${targetRoom}`), f);
         }
         myRole = roleAssigned;
+        if (myRole === "p2") {
+          const hostSnap = await get(ref(db, `rooms/${targetRoom}/players/p1`)).catch(() => null);
+          const hostKey = hostSnap?.exists() ? (hostSnap.val()?.key || sanitizeKey(hostSnap.val()?.name || "")) : "";
+          if (hostKey) await removeFromMatchQueue(hostKey);
+        }
       }
 
       roomId = targetRoom;
+      saveSessionRoom(roomId, myRole, playerObj.key);
       const dbgEl = document.getElementById("debugLog");
       if (dbgEl) dbgEl.textContent = `الغرفة: ${roomId} | دورك: ${myRole} | المفتاح: ${playerObj.key}`;
       xpAwarded = false; lastRollSeq = 0; lastTurnAlert = "";
@@ -1348,24 +1418,26 @@
             const existingRound = roundMap[roundKey] || {};
 
             const rolls = {
-              p1: (existingRound.p1 !== undefined && existingRound.p1 !== null) ? Number(existingRound.p1)
-                : ((st.openingRolls?.p1 !== undefined && st.openingRolls?.p1 !== null) ? Number(st.openingRolls.p1) : null),
-              p2: (existingRound.p2 !== undefined && existingRound.p2 !== null) ? Number(existingRound.p2)
-                : ((st.openingRolls?.p2 !== undefined && st.openingRolls?.p2 !== null) ? Number(st.openingRolls.p2) : null)
+              p1: (existingRound.p1 !== undefined && existingRound.p1 !== null) ? Number(existingRound.p1) : null,
+              p2: (existingRound.p2 !== undefined && existingRound.p2 !== null) ? Number(existingRound.p2) : null
             };
             if (rolls[myRole] !== null) return st;
             rolls[myRole] = mySum;
 
+            const roundDiceMap = { ...(st.openingRoundDice || {}) };
+            const existingDiceRound = roundDiceMap[roundKey] || {};
             const od = {
-              p1: Array.isArray(st.openingDice?.p1) ? st.openingDice.p1 : null,
-              p2: Array.isArray(st.openingDice?.p2) ? st.openingDice.p2 : null
+              p1: Array.isArray(existingDiceRound.p1) && existingDiceRound.p1.length === 2 ? existingDiceRound.p1 : null,
+              p2: Array.isArray(existingDiceRound.p2) && existingDiceRound.p2.length === 2 ? existingDiceRound.p2 : null
             };
             od[myRole] = [pair[0], pair[1]];
 
             roundMap[roundKey] = { p1: rolls.p1, p2: rolls.p2 };
+            roundDiceMap[roundKey] = { p1: od.p1, p2: od.p2 };
             st.openingRoundRolls = roundMap;
-            st.openingRolls = rolls;
-            st.openingDice = od;
+            st.openingRoundDice = roundDiceMap;
+            st.openingRolls = { p1: rolls.p1, p2: rolls.p2 };
+            st.openingDice = { p1: od.p1, p2: od.p2 };
             st.openingSeq = (st.openingSeq || 0) + 1;
             st.openingLastActor = myRole;
             st.dice = [pair[0], pair[1]];
@@ -1373,15 +1445,26 @@
             st.rollSeq = (st.rollSeq || 0) + 1;
             st.turnStartedAt = 0;
 
-            const bothDone = (typeof rolls.p1 === "number" && !Number.isNaN(rolls.p1) && typeof rolls.p2 === "number" && !Number.isNaN(rolls.p2));
+            // Ensure both players have distinct, valid round entries before deciding starter
+            const bothDone = (
+              typeof rolls.p1 === "number" && !Number.isNaN(rolls.p1) &&
+              typeof rolls.p2 === "number" && !Number.isNaN(rolls.p2) &&
+              Array.isArray(od.p1) && od.p1.length === 2 &&
+              Array.isArray(od.p2) && od.p2.length === 2
+            );
             if (bothDone) {
               if (rolls.p1 === rolls.p2) {
+                const nextRound = currentRound + 1;
                 st.lastTie = { round: currentRound, p1: rolls.p1, p2: rolls.p2 };
-                st.openingRound = currentRound + 1;
+                st.openingRound = nextRound;
+                st.openingRoundRolls = { ...roundMap, [`r${nextRound}`]: { p1: null, p2: null } };
+                st.openingRoundDice = { ...roundDiceMap, [`r${nextRound}`]: { p1: null, p2: null } };
                 st.openingRolls = { p1: null, p2: null };
                 st.openingDice = { p1: null, p2: null };
+          st.openingRoundDice = {};
                 st.openingDecided = false;
                 st.openingLocked = false;
+                st.phase = "opening_roll";
                 st.lastMove = `تعادل في القرعة (جولة ${currentRound}: ${rolls.p1} - ${rolls.p2}) — ارميا من جديد`;
                 return st;
               }
@@ -1678,7 +1761,9 @@
         text.textContent = `غرفة ${roomId} — في انتظار اللاعب الثاني`;
         rollBtn.disabled = true; strip?.classList.remove("my-turn");
       } else if (st.phase === "opening_roll") {
-        const r = st.openingRolls || {}, od = st.openingDice || {};
+        const curRKey = `r${Number(st.openingRound || 1)}`;
+        const r = st.openingRoundRolls?.[curRKey] || {};
+        const od = st.openingRoundDice?.[curRKey] || {};
         const myRoll = myRole ? r[myRole] : null;
         const fmt = (role) => {
           const val = r[role];
@@ -1794,6 +1879,7 @@
           st.openingRound = 1;
           st.openingRolls = { p1: null, p2: null };
           st.openingDice = { p1: null, p2: null };
+          st.openingRoundDice = {};
           st.lastTie = null;
           st.turnStartedAt = 0;
           st.lastMove = `بدأ الدور رقم ${st.roundNumber} — ارميا القرعة`;
@@ -1854,6 +1940,7 @@
         st.openingRound = (st.openingRound || 1) + 1;
         st.openingRolls = { p1: null, p2: null };
         st.openingDice = { p1: null, p2: null };
+          st.openingRoundDice = {};
         st.openingLastActor = null;
         st.remainingDice = [];
         st.turnStartedAt = 0;
@@ -1878,7 +1965,7 @@
           history.replaceState({}, "", url.toString());
         }
       } catch {}
-      roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
+      clearSessionRoom(); if (currentState?.players?.[myRole]?.key) removeFromMatchQueue(currentState.players[myRole].key); roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
       localSelectedStep = null; localSelectedTurnId = -1;
       document.getElementById("photoUploadLabel")?.classList.add("hidden");
       document.getElementById("newMatchBtn")?.classList.add("hidden");
