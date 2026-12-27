@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>طاولة 31 — نسخة ملف واحد</title>
+  <style>
+    :root {
+      --bg: #12100e;
+      --panel: #1e1915;
+      --panel-2: #2a221c;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.16);
+      --text: #f5efe6;
+      --muted: #b8aa99;
+      --accent: #2e7d32;
+      --danger: #c62828;
+      --border: rgba(212, 175, 55, 0.28);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: radial-gradient(circle at top, #241c15, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header.game-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img.game-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 2px solid var(--gold);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      color: var(--gold);
+    }
+    .brand small {
+      color: var(--muted);
+      display: block;
+      font-size: 0.8rem;
+    }
+    .auth-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .player-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+    }
+    .player-badge img {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--gold);
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    button:hover { transform: translateY(-1px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .btn-gold { background: var(--gold); color: #1b140d; }
+    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-green { background: var(--accent); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+
+    main {
+      flex: 1;
+      width: min(1060px, 94vw);
+      margin: 20px auto;
+      display: grid;
+      grid-template-columns: 1.35fr 0.95fr;
+      gap: 18px;
+    }
+    @media (max-width: 820px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      color: var(--gold);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .avatar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--panel-2);
+    }
+    .board {
+      background: linear-gradient(135deg, #3a2618, #24160d);
+      border: 3px solid var(--gold);
+      border-radius: 14px;
+      padding: 16px;
+      min-height: 260px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .dice-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .die {
+      width: 50px;
+      height: 50px;
+      border-radius: 10px;
+      background: #fff8eb;
+      color: #1b140d;
+      display: grid;
+      place-items: center;
+      font-size: 1.4rem;
+      font-weight: 800;
+      box-shadow: inset 0 -3px 0 #d5c4a1;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--gold-soft);
+      color: var(--gold);
+      font-size: 0.85rem;
+      margin-bottom: 8px;
+    }
+    .invite-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      direction: ltr;
+    }
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .seat {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .seat img {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--gold);
+    }
+    .log {
+      max-height: 170px;
+      overflow-y: auto;
+      background: var(--panel-2);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.88rem;
+      line-height: 1.6;
+    }
+    footer.game-footer {
+      text-align: center;
+      padding: 14px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    footer.game-footer strong { color: var(--gold); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="game-header">
+    <div class="brand">
+      <img class="game-icon" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij4KICA8cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcng9IjI4IiBmaWxsPSIjMjMxNzBmIi8+CiAgPHJlY3QgeD0iMTAiIHk9IjEwIiB3aWR0aD0iMTA4IiBoZWlnaHQ9IjEwOCIgcng9IjIyIiBmaWxsPSJub25lIiBzdHJva2U9IiNkNGFmMzciIHN0cm9rZS13aWR0aD0iNSIvPgogIDxjaXJjbGUgY3g9IjQ0IiBjeT0iNDgiIHI9IjE0IiBmaWxsPSIjZjVlZmU2Ii8+CiAgPGNpcmNsZSBjeD0iODQiIGN5PSI4MCIgcj0iMTQiIGZpbGw9IiNkNGFmMzciLz4KICA8dGV4dCB4PSI2NCIgeT0iNzQiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIzNCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiNmZmY4ZWIiPjMxPC90ZXh0Pgo8L3N2Zz4=" alt="أيقونة لعبة طاولة 31" />
+      <div>
+        <h1>طاولة 31</h1>
+        <small id="sessionNotice">وضع الضيف: لعب فوري بدون تسجيل نقاط</small>
+      </div>
+    </div>
+
+    <div class="auth-bar">
+      <div class="player-badge">
+        <img id="playerAvatar" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+CiAgPGNpcmNsZSBjeD0iNDgiIGN5PSI0OCIgcj0iNDgiIGZpbGw9IiMzYTJiMjAiLz4KICA8Y2lyY2xlIGN4PSI0OCIgY3k9IjM2IiByPSIxNiIgZmlsbD0iI2Q0YWYzNyIvPgogIDxwYXRoIGQ9Ik0xOCA4NGM0LTE2IDE3LTI0IDMwLTI0czI2IDggMzAgMjQiIGZpbGw9IiNkNGFmMzciLz4KPC9zdmc+" alt="صورة اللاعب" />
+        <div>
+          <div id="playerName">ضيف</div>
+          <small id="playerEmail" style="color: var(--muted); font-size: 0.75rem;">بدون حساب</small>
+        </div>
+      </div>
+      <button id="btnGuest" class="btn-ghost" type="button">دخول كضيف</button>
+      <button id="btnGoogle" class="btn-gold" type="button">دخول بحساب جوجل</button>
+      <button id="btnLogout" class="btn-danger hidden" type="button">خروج</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>رقعة اللعب والقرعة</h2>
+      <div class="status-pill" id="modeBadge">الوضع الحالي: ضيف (لا يتم حفظ النقاط)</div>
+
+      <div class="board">
+        <div>
+          <div class="dice-row">
+            <div class="die" id="die1">-</div>
+            <div class="die" id="die2">-</div>
+            <button id="btnDraw" class="btn-green" type="button">إجراء القرعة</button>
+            <button id="btnAddPoint" class="btn-gold" type="button">تسجيل نقطة فوز</button>
+          </div>
+          <p id="lotteryResult" style="margin: 12px 0 0; color: var(--muted);">اضغط «إجراء القرعة» لتحديد البادئ.</p>
+        </div>
+
+        <div class="avatar-controls">
+          <label for="avatarUpload" class="btn-ghost" style="margin:0;">تغيير صورتي داخل اللعبة</label>
+          <input id="avatarUpload" type="file" accept="image/*" class="hidden" />
+          <button id="btnResetAvatar" class="btn-ghost" type="button">استعادة الصورة الافتراضية</button>
+          <span id="scoreDisplay" style="margin-right:auto; font-weight:700; color:var(--gold);">النقاط: —</span>
+        </div>
+      </div>
+
+      <h2 style="margin-top:18px;">اللاعبون في الغرفة (لحظي)</h2>
+      <div id="roomPlayers" class="players-grid"></div>
+    </section>
+
+    <aside class="card">
+      <h2>دعوة صديق وسجل اللعبة</h2>
+      <p style="margin-top:0; color:var(--muted); font-size:0.9rem;">انسخ رابط الدعوة وأرسله لصديقك للانضمام إلى نفس الطاولة:</p>
+      <div class="invite-row">
+        <input id="inviteLink" type="text" readonly />
+        <button id="btnCopyInvite" class="btn-gold" type="button">نسخ</button>
+      </div>
+
+      <h2 style="margin-top:18px;">سجل الأحداث</h2>
+      <div id="gameLog" class="log"></div>
+    </aside>
+  </main>
+
+  <footer class="game-footer">
+    تطوير وبرمجة: <strong>أحمد القطان</strong> — لعبة طاولة 31
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase,
+      ref,
+      get,
+      set,
+      update,
+      onValue,
+      onDisconnect
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // استبدل القيم التالية ببيانات مشروع Firebase الخاص بك
+    const firebaseConfig = {
+       apiKey: "AIzaSyBZdVDD00Bnzl_c5jlNQ6RAcjpjO-tRbkc",
+  authDomain: "tawla31-330a3.firebaseapp.com",
+  databaseURL: "https://tawla31-330a3-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "tawla31-330a3",
+  storageBucket: "tawla31-330a3.firebasestorage.app",
+  messagingSenderId: "83566921074",
+  appId: "1:83566921074:web:c29be50e512a89b20749eb"
+    };
+
+    const DEFAULT_AVATAR = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+CiAgPGNpcmNsZSBjeD0iNDgiIGN5PSI0OCIgcj0iNDgiIGZpbGw9IiMzYTJiMjAiLz4KICA8Y2lyY2xlIGN4PSI0OCIgY3k9IjM2IiByPSIxNiIgZmlsbD0iI2Q0YWYzNyIvPgogIDxwYXRoIGQ9Ik0xOCA4NGM0LTE2IDE3LTI0IDMwLTI0czI2IDggMzAgMjQiIGZpbGw9IiNkNGFmMzciLz4KPC9zdmc+";
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+    const googleProvider = new GoogleAuthProvider();
+    googleProvider.addScope("email");
+    googleProvider.addScope("profile");
+
+    const els = {
+      playerName: document.getElementById("playerName"),
+      playerEmail: document.getElementById("playerEmail"),
+      playerAvatar: document.getElementById("playerAvatar"),
+      sessionNotice: document.getElementById("sessionNotice"),
+      modeBadge: document.getElementById("modeBadge"),
+      scoreDisplay: document.getElementById("scoreDisplay"),
+      btnGuest: document.getElementById("btnGuest"),
+      btnGoogle: document.getElementById("btnGoogle"),
+      btnLogout: document.getElementById("btnLogout"),
+      btnDraw: document.getElementById("btnDraw"),
+      btnAddPoint: document.getElementById("btnAddPoint"),
+      die1: document.getElementById("die1"),
+      die2: document.getElementById("die2"),
+      lotteryResult: document.getElementById("lotteryResult"),
+      avatarUpload: document.getElementById("avatarUpload"),
+      btnResetAvatar: document.getElementById("btnResetAvatar"),
+      inviteLink: document.getElementById("inviteLink"),
+      btnCopyInvite: document.getElementById("btnCopyInvite"),
+      gameLog: document.getElementById("gameLog"),
+      roomPlayers: document.getElementById("roomPlayers")
+    };
+
+    let currentMode = "guest";
+    let currentUser = null;
+    let currentScore = 0;
+    let roomCode = "";
+    let clientId = sessionStorage.getItem("tawla31_guest_id");
+    if (!clientId) {
+      clientId = "guest_" + Math.random().toString(36).substring(2, 9);
+      sessionStorage.setItem("tawla31_guest_id", clientId);
+    }
+
+    function logEvent(msg) {
+      const line = document.createElement("div");
+      const time = new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+      line.textContent = `[${time}] ${msg}`;
+      els.gameLog.prepend(line);
+    }
+
+    function initRoom() {
+      const url = new URL(window.location.href);
+      roomCode = url.searchParams.get("room") || ("T31-" + Math.random().toString(36).substring(2, 7).toUpperCase());
+      url.searchParams.set("room", roomCode);
+      window.history.replaceState({}, "", url.toString());
+      els.inviteLink.value = url.toString();
+    }
+
+    function getCustomAvatarKey() {
+      return currentMode === "google" && currentUser
+        ? `tawla31_avatar_google_${currentUser.uid}`
+        : "tawla31_avatar_guest";
+    }
+
+    function getActiveAvatar(fallbackUrl) {
+      return localStorage.getItem(getCustomAvatarKey()) || fallbackUrl || DEFAULT_AVATAR;
+    }
+
+    async function publishPresence() {
+      if (!roomCode || firebaseConfig.apiKey === "YOUR_FIREBASE_API_KEY") return;
+      const memberKey = currentMode === "google" && currentUser ? `google_${currentUser.uid}` : clientId;
+      const memberRef = ref(db, `rooms/${roomCode}/players/${memberKey}`);
+      const photo = getActiveAvatar(currentUser?.photoURL || DEFAULT_AVATAR);
+      const safePhoto = photo.length < 180000 ? photo : DEFAULT_AVATAR;
+
+      await set(memberRef, {
+        name: currentMode === "google" && currentUser ? (currentUser.displayName || "لاعب جوجل") : "ضيف",
+        mode: currentMode,
+        photoURL: safePhoto,
+        online: true,
+        updatedAt: Date.now()
+      });
+      onDisconnect(memberRef).remove();
+    }
+
+    function listenToRoom() {
+      if (!roomCode || firebaseConfig.apiKey === "YOUR_FIREBASE_API_KEY") {
+        els.roomPlayers.innerHTML = `<div class="seat"><img src="${DEFAULT_AVATAR}" alt="" /><div><strong>أنت (معاينة)</strong><br><small style="color:var(--muted)">أضف مفاتيح Firebase للمزامنة اللحظية</small></div></div>`;
+        return;
+      }
+      const roomPlayersRef = ref(db, `rooms/${roomCode}/players`);
+      onValue(roomPlayersRef, (snap) => {
+        const data = snap.val() || {};
+        const entries = Object.values(data);
+        els.roomPlayers.innerHTML = "";
+        if (!entries.length) {
+          els.roomPlayers.innerHTML = `<div class="seat"><small style="color:var(--muted)">بانتظار انضمام صديقك...</small></div>`;
+          return;
+        }
+        entries.forEach((p) => {
+          const div = document.createElement("div");
+          div.className = "seat";
+          div.innerHTML = `<img src="${p.photoURL || DEFAULT_AVATAR}" alt="" /><div><strong>${p.name || "لاعب"}</strong><br><small style="color:var(--muted)">${p.mode === "google" ? "حساب جوجل" : "ضيف"}</small></div>`;
+          els.roomPlayers.appendChild(div);
+        });
+      });
+
+      onValue(ref(db, `rooms/${roomCode}/lottery`), (snap) => {
+        const lot = snap.val();
+        if (!lot) return;
+        els.die1.textContent = lot.d1;
+        els.die2.textContent = lot.d2;
+        els.lotteryResult.textContent = `نتيجة القرعة: (${lot.d1} - ${lot.d2}) — البادئ: ${lot.starter}`;
+      });
+    }
+
+    function renderGuestUI() {
+      currentMode = "guest";
+      currentUser = null;
+      currentScore = 0;
+      sessionStorage.setItem("tawla31_mode", "guest");
+
+      els.playerName.textContent = "ضيف";
+      els.playerEmail.textContent = "بدون حساب";
+      els.sessionNotice.textContent = "وضع الضيف: لعب فوري بدون تسجيل نقاط";
+      els.modeBadge.textContent = "الوضع الحالي: ضيف (لا يتم حفظ النقاط)";
+      els.scoreDisplay.textContent = "النقاط: —";
+      els.btnLogout.classList.add("hidden");
+      els.playerAvatar.src = getActiveAvatar(DEFAULT_AVATAR);
+      publishPresence();
+    }
+
+    async function syncGoogleProfile(user) {
+      currentMode = "google";
+      currentUser = user;
+      els.playerName.textContent = user.displayName || "لاعب جوجل";
+      els.playerEmail.textContent = user.email || "حساب جوجل";
+      els.sessionNotice.textContent = "حساب جوجل مفعل: يتم ربط البيانات وحفظ النقاط";
+      els.modeBadge.textContent = "الوضع الحالي: مسجل بحساب جوجل";
+      els.btnLogout.classList.remove("hidden");
+      els.playerAvatar.src = getActiveAvatar(user.photoURL || DEFAULT_AVATAR);
+
+      if (firebaseConfig.apiKey !== "YOUR_FIREBASE_API_KEY") {
+        const playerRef = ref(db, `players/google_${user.uid}`);
+        const snap = await get(playerRef);
+        if (!snap.exists()) {
+          await set(playerRef, {
+            uid: user.uid,
+            name: user.displayName || "لاعب جوجل",
+            email: user.email || "",
+            photoURL: user.photoURL || "",
+            provider: "google",
+            score: 0,
+            createdAt: Date.now()
+          });
+          currentScore = 0;
+        } else {
+          const data = snap.val();
+          currentScore = Number(data.score || 0);
+          await update(playerRef, {
+            email: user.email || data.email || "",
+            name: user.displayName || data.name || "لاعب جوجل",
+            lastSeen: Date.now()
+          });
+        }
+        els.scoreDisplay.textContent = `النقاط: ${currentScore}`;
+      }
+      await publishPresence();
+      logEvent(`تم تسجيل الدخول بحساب جوجل (${user.email || user.displayName})`);
+    }
+
+    els.btnGuest.addEventListener("click", async () => {
+      if (auth.currentUser) await signOut(auth);
+      renderGuestUI();
+      logEvent("تم الدخول كضيف (بدون تسجيل نقاط).");
+    });
+
+    els.btnGoogle.addEventListener("click", async () => {
+      try {
+        const result = await signInWithPopup(auth, googleProvider);
+        await syncGoogleProfile(result.user);
+      } catch (err) {
+        logEvent(`تعذر تسجيل الدخول بجوجل: ${err.message}`);
+      }
+    });
+
+    els.btnLogout.addEventListener("click", async () => {
+      await signOut(auth);
+      renderGuestUI();
+      logEvent("تم تسجيل الخروج والعودة لوضع الضيف.");
+    });
+
+    els.avatarUpload.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = String(reader.result);
+        localStorage.setItem(getCustomAvatarKey(), dataUrl);
+        els.playerAvatar.src = dataUrl;
+        await publishPresence();
+        logEvent("تم تحديث صورتك الشخصية داخل اللعبة.");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    els.btnResetAvatar.addEventListener("click", async () => {
+      localStorage.removeItem(getCustomAvatarKey());
+      els.playerAvatar.src = currentUser?.photoURL || DEFAULT_AVATAR;
+      await publishPresence();
+      logEvent("تمت استعادة الصورة الافتراضية.");
+    });
+
+    els.btnDraw.addEventListener("click", async () => {
+      const d1 = Math.floor(Math.random() * 6) + 1;
+      const d2 = Math.floor(Math.random() * 6) + 1;
+      const starter = d1 >= d2 ? (els.playerName.textContent || "أنت") : "الصديق";
+      els.die1.textContent = d1;
+      els.die2.textContent = d2;
+      els.lotteryResult.textContent = `نتيجة القرعة: (${d1} - ${d2}) — البادئ: ${starter}`;
+      if (roomCode && firebaseConfig.apiKey !== "YOUR_FIREBASE_API_KEY") {
+        await set(ref(db, `rooms/${roomCode}/lottery`), { d1, d2, starter, at: Date.now() });
+      }
+      logEvent(`تم إجراء القرعة (${d1} - ${d2}) والبادئ: ${starter}.`);
+    });
+
+    els.btnAddPoint.addEventListener("click", async () => {
+      if (currentMode !== "google" || !currentUser) {
+        logEvent("وضع الضيف لا يسجل نقاطاً. سجل بحساب جوجل لحفظ النقاط.");
+        return;
+      }
+      currentScore += 1;
+      els.scoreDisplay.textContent = `النقاط: ${currentScore}`;
+      if (firebaseConfig.apiKey !== "YOUR_FIREBASE_API_KEY") {
+        await update(ref(db, `players/google_${currentUser.uid}`), {
+          score: currentScore,
+          updatedAt: Date.now()
+        });
+      }
+      logEvent(`تم حفظ نقطة جديدة في Firebase (الإجمالي: ${currentScore}).`);
+    });
+
+    els.btnCopyInvite.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(els.inviteLink.value);
+        logEvent("تم نسخ رابط دعوة الصديق.");
+      } catch {
+        els.inviteLink.select();
+        document.execCommand("copy");
+        logEvent("تم تحديد رابط الدعوة للنسخ.");
+      }
+    });
+
+    initRoom();
+    listenToRoom();
+    onAuthStateChanged(auth, async (user) => {
+      if (user) await syncGoogleProfile(user);
+      else renderGuestUI();
+    });
+  </script>
+</body>
+</html>
