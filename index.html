@@ -127,22 +127,25 @@
     }
     .board-toast {
       position: absolute;
-      top: 50%;
+      top: 6px;
       left: 50%;
-      transform: translate(-50%, -50%);
-      z-index: 20;
+      transform: translateX(-50%);
+      z-index: 22;
       pointer-events: none;
-      max-width: 86%;
-      background: rgba(15, 23, 42, 0.92);
-      border: 2px solid #38bdf8;
-      box-shadow: 0 12px 30px rgba(0,0,0,.6);
-      border-radius: 14px;
-      padding: 10px 18px;
-      font-size: 16px;
-      font-weight: 900;
+      max-width: 92%;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1.5px solid #38bdf8;
+      box-shadow: 0 8px 20px rgba(0,0,0,.55);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
       color: #f8fafc;
-      text-align: center;
-      animation: toastPop 5s ease forwards;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      animation: toastTopPop 4.5s ease forwards;
     }
         .board-forfeit-banner {
       position: absolute;
@@ -181,12 +184,11 @@
       line-height: 1.1;
       margin-top: 4px;
     }
-    @keyframes toastPop {
-      0%   { opacity: 0; transform: translate(-50%, -42%) scale(0.88); }
-      10%  { opacity: 1; transform: translate(-50%, -50%) scale(1.03); }
-      16%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-      82%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-      100% { opacity: 0; transform: translate(-50%, -58%) scale(0.95); }
+    @keyframes toastTopPop {
+      0%   { opacity: 0; transform: translate(-50%, -8px); }
+      12%  { opacity: 1; transform: translate(-50%, 0); }
+      85%  { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -6px); }
     }
     .board-inner {
       direction: ltr; position: relative; display: grid;
@@ -199,9 +201,9 @@
       .box { padding: 10px; }
       .board-frame { padding: 7px; }
       .board-inner { height: 310px; min-height: 310px; max-height: 310px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
-      .checker { width: 23px; height: 23px; font-size: 9.5px; }
-      .pt.top .checker { margin-top: -10px; }
-      .pt.bot .checker { margin-bottom: -10px; }
+      .checker { width: 22px; height: 22px; font-size: 9.5px; }
+      .pt.top .checker { margin-top: -7px; }
+      .pt.bot .checker { margin-bottom: -7px; }
       .players-bar { gap: 5px; margin-bottom: 6px; }
       .p-card { padding: 5px 7px; gap: 6px; font-size: 11.5px; }
       .p-avatar { width: 30px; height: 30px; }
@@ -218,7 +220,7 @@
     .half { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
     .half-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
 
-    .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; min-width: 0; min-height: 0; overflow: hidden; }
+    .pt { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; padding: 4px 1px; user-select: none; min-width: 0; min-height: 0; overflow: visible; }
     .pt.top { justify-content: flex-start; }
     .pt.bot { justify-content: flex-end; }
     .pt::before {
@@ -238,7 +240,7 @@
     .pt-num { position: relative; z-index: 2; font-size: 9px; font-weight: 800; color: #fef3c7; }
     .pt.alt .pt-num { color: #3a1d0c; }
 
-    .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; margin-top: 2px; overflow: hidden; }
+    .stack { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; margin-top: 2px; overflow: visible; }
     .pt.bot .stack { flex-direction: column-reverse; margin-top: 0; margin-bottom: 2px; }
 
     .checker {
@@ -295,8 +297,14 @@
     .panel-title { font-size: 12.5px; font-weight: 800; color: #38bdf8; margin-bottom: 6px; }
     .dev-footer { text-align: center; margin-top: 12px; font-size: 12.5px; color: #94a3b8; font-weight: 700; }
   </style>
+  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22%D8%B7%D8%A7%D9%88%D9%84%D8%A9%2031%20%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%8A%D8%A9%22%2C%22short_name%22%3A%22%D8%B7%D8%A7%D9%88%D9%84%D8%A9%2031%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22portrait%22%2C%22start_url%22%3A%22./%22%7D" />
+  <meta name="screen-orientation" content="portrait" />
+  <meta name="x5-orientation" content="portrait" />
 </head>
 <body>
+  <div id="portraitLockNotice" style="display:none;position:fixed;inset:0;z-index:9999;background:#0f172a;color:#fef3c7;align-items:center;justify-content:center;text-align:center;padding:24px;font-weight:800;">
+    <div>📱 يُرجى تدوير الهاتف إلى الوضع الرأسي (Portrait) للاستمرار في اللعب.</div>
+  </div>
   <div class="box">
     <div class="row" style="justify-content:space-between;margin-bottom:8px;">
       <h2><img class="game-icon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2343220d'/%3E%3Crect x='4' y='4' width='56' height='56' rx='11' fill='none' stroke='%23f59e0b' stroke-width='3'/%3E%3Ccircle cx='21' cy='23' r='7' fill='%23fffef9'/%3E%3Ccircle cx='43' cy='41' r='7' fill='%23f59e0b'/%3E%3Ctext x='32' y='38' text-anchor='middle' font-family='Arial' font-size='16' font-weight='bold' fill='%23fef3c7'%3E31%3C/text%3E%3C/svg%3E" alt="طاولة 31" /> طاولة 31</h2>
@@ -411,7 +419,7 @@
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">أحمد القطان</div>
+    <div class="dev-footer">تصميم وتطوير:أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -2102,6 +2110,20 @@ st.openingRound = (st.openingRound || 1) + 1;
         }
       } catch {}
     }, 3000);
+    function lockPortraitMode() {
+      try {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock("portrait").catch(() => {});
+        }
+      } catch {}
+      const notice = document.getElementById("portraitLockNotice");
+      if (!notice) return;
+      const isLandscapeMobile = window.innerWidth > window.innerHeight && window.innerHeight < 520;
+      notice.style.display = isLandscapeMobile ? "flex" : "none";
+    }
+    window.addEventListener("resize", lockPortraitMode);
+    window.addEventListener("orientationchange", lockPortraitMode);
+    lockPortraitMode();
   </script>
 </body>
 </html>
