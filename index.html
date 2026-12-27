@@ -21,6 +21,15 @@
       padding: 14px;
       box-shadow: 0 14px 36px rgba(0,0,0,.45);
     }
+    .box:fullscreen, .box:-webkit-full-screen {
+      max-width: 100%;
+      width: 100%;
+      height: 100dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: 0;
+      padding: 8px 10px 24px;
+    }
     h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
     .game-icon {
       width: 34px;
@@ -1704,7 +1713,6 @@
             return st;
           });
           playMoveSound();
-          animateCheckerFlight(stepToPoint(myRole, activeSel), ptId, myRole);
           return;
         }
       }
@@ -1943,13 +1951,23 @@
       const fTitle = document.getElementById("ffbTitle");
       const fSub = document.getElementById("ffbSub");
       const newMatchBtn = document.getElementById("newMatchBtn");
-      const isMatchForfeit = Boolean(st.winner && (st.winReason === "forfeit" || st.noRematch));
+      const leftByEnemy = Boolean(st.leftBy && myRole && st.leftBy !== myRole);
+      const isMatchForfeit = Boolean(st.winner && (st.winReason === "forfeit" || st.noRematch)) || leftByEnemy;
       if (fBanner) {
         fBanner.classList.toggle("hidden", !isMatchForfeit);
         if (isMatchForfeit) {
-          const wName = st.players?.[st.winner]?.name || st.winner;
-          if (fTitle) fTitle.textContent = `الخصم خرج من الجيم — فوز ${wName}`;
-          if (fSub) fSub.textContent = "تمت إعادة رص الحجارة في البداية، ولا يمكن اللعب مع نفس الخصم مرة أخرى. اضغط «جيم جديد» لبدء مباراة جديدة.";
+          const leaverName = st.leftBy ? (st.players?.[st.leftBy]?.name || "الخصم") : "الخصم";
+          const wName = st.players?.[st.winner]?.name || st.players?.[enemyOf(st.leftBy || "p1")]?.name || "";
+          if (fTitle) {
+            fTitle.textContent = leftByEnemy
+              ? `${leaverName} ضغط على «جيم جديد» وخرج من الجيم`
+              : `الخصم خرج من الجيم — فوز ${wName}`;
+          }
+          if (fSub) {
+            fSub.textContent = leftByEnemy
+              ? "الخصم لم يعد موجوداً في هذه الغرفة، وتمت إعادة رص الحجارة. اضغط «جيم جديد» لبدء مباراة جديدة."
+              : "تمت إعادة رص الحجارة في البداية، ولا يمكن اللعب مع نفس الخصم مرة أخرى. اضغط «جيم جديد» لبدء مباراة جديدة.";
+          }
           renderHalf("topLeft", TOP_LEFT, true, { ...st, pieces: initialPieces() });
           renderHalf("topRight", TOP_RIGHT, true, { ...st, pieces: initialPieces() });
           renderHalf("botLeft", BOT_LEFT, false, { ...st, pieces: initialPieces() });
@@ -2098,7 +2116,33 @@
       if (chatUnsub) { chatUnsub(); chatUnsub = null; }
       if (enemyPresenceUnsub) { enemyPresenceUnsub(); enemyPresenceUnsub = null; }
       if (roomId && myRole) {
-        set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
+        const leaverName = currentState?.players?.[myRole]?.name || myRole;
+        const enemyRole = enemyOf(myRole);
+        await set(ref(db, `rooms/${roomId}/presence/${myRole}`), { online: false, ts: Date.now() }).catch(() => {});
+        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+          if (!st) return st;
+          st.leftBy = myRole;
+          st.leftReason = "new_match";
+          st.noRematch = true;
+          st.rematch = { status: "disabled", requester: null, responder: null };
+          if (!st.winner && st.players?.p1 && st.players?.p2) {
+            const scores = {
+              p1: Number(st.matchScores?.p1 || 0),
+              p2: Number(st.matchScores?.p2 || 0)
+            };
+            scores[enemyRole] = FORFEIT_POINTS;
+            st.matchScores = scores;
+            st.pieces = initialPieces();
+            st.remainingDice = [];
+            st.winner = enemyRole;
+            st.winReason = "forfeit";
+            st.rewardPoints = FORFEIT_POINTS;
+            st.phase = "finished";
+            st.status = "finished";
+          }
+          st.lastMove = `خرج ${leaverName} بالضغط على (جيم جديد)`;
+          return st;
+        }).catch(() => {});
       }
       try {
         const url = new URL(location.href);
