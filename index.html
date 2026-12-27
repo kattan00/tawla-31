@@ -379,7 +379,7 @@
 
     <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
     <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
-    <div class="dev-footer">تصميم وإعداد: أحمد القطان</div>
+    <div class="dev-footer">أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -849,19 +849,24 @@
         const snap = await get(ref(db, "rooms"));
         if (!snap.exists()) return null;
         const now = Date.now();
-        const found = Object.entries(snap.val()).find(([, r]) => {
+        const candidates = Object.entries(snap.val()).filter(([, r]) => {
           if (!r || r.winner || r.status !== "waiting") return false;
           const p1 = r.players?.p1, p2 = r.players?.p2;
           const oneSlotOpen = (p1 && !p2) || (!p1 && p2);
           if (!oneSlotOpen) return false;
           const presentRole = p1 ? "p1" : "p2";
           const pres = r.presence?.[presentRole];
-          if (pres && (pres.online === false || (now - (pres.ts || 0) > 20000))) return false;
+          if (!pres || pres.online !== true || (now - (pres.ts || 0) > 12000)) return false;
           const existingKey = (p1 || p2)?.key || sanitizeKey((p1 || p2)?.name || "");
           if (myKey && existingKey === myKey) return false;
           return true;
         });
-        return found ? found[0] : null;
+        candidates.sort((a, b) => {
+          const roleA = a[1].players?.p1 ? "p1" : "p2";
+          const roleB = b[1].players?.p1 ? "p1" : "p2";
+          return (b[1].presence?.[roleB]?.ts || 0) - (a[1].presence?.[roleA]?.ts || 0);
+        });
+        return candidates.length ? candidates[0][0] : null;
       } catch {
         return null;
       }
@@ -1096,21 +1101,26 @@
           toShow = rem.length > 0 ? rem : [];
         } else if (st.phase === "opening_roll") {
           const od = st.openingDice || {};
-          const odMine = myRole ? od[myRole] : null;
-          const odOther = myRole ? od[enemyOf(myRole)] : null;
           const lastActor = st.openingLastActor;
           const odActor = lastActor ? od[lastActor] : null;
-          if (Array.isArray(odMine) && odMine.length === 2) {
-            toShow = odMine;
-          } else if (Array.isArray(odActor) && odActor.length === 2) {
+          const odMine = myRole ? od[myRole] : null;
+          const odOther = myRole ? od[enemyOf(myRole)] : null;
+          if (Array.isArray(odActor) && odActor.length === 2) {
             toShow = odActor;
+          } else if (Array.isArray(odMine) && odMine.length === 2) {
+            toShow = odMine;
           } else if (Array.isArray(odOther) && odOther.length === 2) {
             toShow = odOther;
           } else if (Array.isArray(st.dice) && st.dice.length === 2 && (st.openingSeq || 0) > 0) {
             toShow = st.dice;
           }
         } else if (st.phase === "roll") {
-          toShow = [];
+          const or = st.openingResult;
+          if (or && (Date.now() - (or.ts || 0) < 12000) && Array.isArray(st.dice) && st.dice.length === 2) {
+            toShow = st.dice;
+          } else {
+            toShow = [];
+          }
         }
       }
       const group = document.querySelector(".dice-group");
@@ -1759,8 +1769,8 @@
       const m1 = st.missedTurns?.p1 || 0, m2 = st.missedTurns?.p2 || 0;
       const missInfo = (p1 && p2 && !st.winner && st.phase !== "opening_roll" && st.phase !== "round_over") ? ` | غياب: ${p1.name} (${m1}/3) - ${p2.name} (${m2}/3)` : "";
       const or = st.openingResult;
-      const openSummary = (or && (Date.now() - (or.ts || 0) < 8000))
-        ? ` | قرعة: ${p1?.name || "p1"} [${(or.p1Pair||[]).join(",")}=${or.p1Sum}] × ${p2?.name || "p2"} [${(or.p2Pair||[]).join(",")}=${or.p2Sum}]`
+      const openSummary = (or && (Date.now() - (or.ts || 0) < 30000))
+        ? ` | نتيجة القرعة: ${p1?.name || "p1"} [${(or.p1Pair||[]).join("+")}=${or.p1Sum}] × ${p2?.name || "p2"} [${(or.p2Pair||[]).join("+")}=${or.p2Sum}]`
         : "";
       document.getElementById("log").textContent = (st.lastMove || "") + openSummary + missInfo;
     }
