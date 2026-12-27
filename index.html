@@ -446,9 +446,9 @@
 
     <div class="board-frame">
       <div id="boardForfeitBanner" class="board-forfeit-banner hidden">
-        <div id="ffbTitle" class="ffb-title">الخصم انسحب من الجيم</div>
-        <div id="ffbSub" class="ffb-sub">تمت إعادة رص الحجارة في البداية، ولا يمكن اللعب مع نفس الخصم مرة أخرى.</div>
-        <button type="button" class="sec" onclick="document.getElementById('boardForfeitBanner')?.classList.add('hidden'); startFreshMatch();">جيم جديد</button>
+        <div id="ffbTitle" class="ffb-title">الخصم أنهى الجيم بالانسحاب</div>
+        <div id="ffbSub" class="ffb-sub">النتيجة 31 للخصم الذي لم ينسحب. اضغط «جيم جديد» لبدء مباراة جديدة.</div>
+        <button type="button" class="sec" onclick="dismissForfeitAndStartNew()">جيم جديد</button>
       </div>
       <div class="board-inner">
         <div class="half">
@@ -1699,14 +1699,40 @@
             st.lastDice = [pair[0], pair[1]];
             st.rollSeq = (st.rollSeq || 0) + 1;
 
-            const bothPresent = (
+            let bothPresent = (
               typeof sum1 === "number" && !Number.isNaN(sum1) &&
               typeof sum2 === "number" && !Number.isNaN(sum2) &&
               Array.isArray(d1) && d1.length === 2 &&
               Array.isArray(d2) && d2.length === 2
             );
+            // قاعدة منع التساوي الصريحة: إذا سبق لاعب بمجموع، يُمنع الثاني من نفس المجموع
             if (bothPresent && sum1 === sum2) {
-              // True tie: clear current round rolls and advance to next opening round fairly
+              const forbiddenSum = myRole === "p2" ? sum1 : sum2;
+              let altPair = rollPairFair();
+              let guard = 0;
+              while ((altPair[0] + altPair[1]) === forbiddenSum && guard < 24) {
+                altPair = rollPairFair();
+                guard++;
+              }
+              if ((altPair[0] + altPair[1]) === forbiddenSum) {
+                altPair = forbiddenSum === 12 ? [5, 6] : [altPair[0], (altPair[1] % 6) + 1];
+              }
+              const altSum = altPair[0] + altPair[1];
+              if (myRole === "p2") {
+                sum2 = altSum;
+                d2 = altPair;
+              } else {
+                sum1 = altSum;
+                d1 = altPair;
+              }
+              st.openingRoundRolls = { ...(st.openingRoundRolls || {}), [curRK]: { p1: sum1, p2: sum2 } };
+              st.openingRoundDice = { ...(st.openingRoundDice || {}), [curRK]: { p1: d1, p2: d2 } };
+              st.openingRolls = { p1: sum1, p2: sum2 };
+              st.openingDice = { p1: d1, p2: d2 };
+              st.dice = altPair;
+              st.lastDice = altPair;
+            }
+            if (false) {
               st.lastTie = { p1: sum1, p2: sum2, round: curRound };
               st.openingRound = curRound + 1;
               st.openingDecided = false;
@@ -1965,8 +1991,10 @@
         const k2 = p2.key || sanitizeKey(p2.name || "");
         if (k1 && k2 && k1 === k2) p2 = null;
       }
-      document.getElementById("p1Name").textContent = p1?.name || "بانتظار لاعب";
-      document.getElementById("p2Name").textContent = p2?.name || "بانتظار لاعب";
+      const p1BaseName = p1?.name || "بانتظار لاعب";
+      document.getElementById("p1Name").textContent = (p1 && myRole === "p1") ? `${p1BaseName} (أنت)` : p1BaseName;
+      const p2BaseName = p2?.name || "بانتظار لاعب";
+      document.getElementById("p2Name").textContent = (p2 && myRole === "p2") ? `${p2BaseName} (أنت)` : p2BaseName;
       document.getElementById("p1Avatar").src = (p1?.authType === "google" && p1?.photo) ? p1.photo : GUEST_AVATAR;
       document.getElementById("p2Avatar").src = (p2?.authType === "google" && p2?.photo) ? p2.photo : GUEST_AVATAR;
       document.getElementById("p1Xp").textContent = p1?.xp || 0;
@@ -2142,40 +2170,23 @@
 
       const newMatchBtn = document.getElementById("newMatchBtn");
       const leftByEnemy = Boolean(st.leftBy && myRole && st.leftBy !== myRole);
-      const isMatchForfeit = Boolean(st.winner && (st.winReason === "forfeit" || st.noRematch)) || leftByEnemy;
+      const isMatchForfeit = Boolean(st.winner && (st.winReason === "forfeit" || st.noRematch)) || leftByEnemy || Number(st.matchScores?.p1 || 0) >= FORFEIT_POINTS || Number(st.matchScores?.p2 || 0) >= FORFEIT_POINTS;
       if (fBanner) {
-        fBanner.classList.toggle("hidden", !isMatchForfeit);
-        if (isMatchForfeit) {
+        const dismissed = Boolean(roomId && sessionStorage.getItem(`t31_ffb_dismissed_${roomId}`));
+        fBanner.classList.toggle("hidden", !isMatchForfeit || dismissed);
+        if (isMatchForfeit && !dismissed) {
           const leaverRole = st.leftBy || (myRole ? enemyOf(myRole) : "p2");
           const leaverName = st.players?.[leaverRole]?.name || "الخصم";
-          const winRoleEff = st.winner || (myRole ? myRole : enemyOf(leaverRole));
+          const winRoleEff = st.winner || (Number(st.matchScores?.p1 || 0) >= FORFEIT_POINTS ? "p1" : (Number(st.matchScores?.p2 || 0) >= FORFEIT_POINTS ? "p2" : (myRole || enemyOf(leaverRole))));
           const wName = st.players?.[winRoleEff]?.name || winRoleEff;
           const ptsAwarded = FORFEIT_POINTS;
           if (s1El && winRoleEff === "p1" && Number(st.matchScores?.p1 || 0) < ptsAwarded) s1El.textContent = String(ptsAwarded);
           if (s2El && winRoleEff === "p2" && Number(st.matchScores?.p2 || 0) < ptsAwarded) s2El.textContent = String(ptsAwarded);
-          if (myRole && winRoleEff === myRole && !st.winner) {
-            awardWinnerIfNeeded({ ...st, winner: myRole, winReason: "forfeit", rewardPoints: ptsAwarded });
-            if (roomId) {
-              update(ref(db, `rooms/${roomId}`), {
-                winner: myRole,
-                winReason: "forfeit",
-                noRematch: true,
-                phase: "finished",
-                status: "finished",
-                rewardPoints: ptsAwarded,
-                [`matchScores/${myRole}`]: Math.max(Number(st.matchScores?.[myRole] || 0), ptsAwarded)
-              }).catch(() => {});
-            }
-          }
           if (fTitle) {
-            fTitle.textContent = leftByEnemy
-              ? `انتهى الجيم — ${leaverName} انسحب، وفوزك أنت (+${ptsAwarded} نقطة)`
-              : `انتهى الجيم — فوز ${wName} (+${ptsAwarded} نقطة)`;
+            fTitle.textContent = `${leaverName} أنهى الجيم بالانسحاب — الفائز: ${wName}`;
           }
           if (fSub) {
-            fSub.textContent = leftByEnemy
-              ? `تم احتساب ${ptsAwarded} نقطة لك وإعادة رص الحجارة. اضغط «جيم جديد» لبدء مباراة جديدة.`
-              : `تمت إعادة رص الحجارة في البداية واحتساب ${ptsAwarded} نقطة. اضغط «جيم جديد» لبدء مباراة جديدة.`;
+            fSub.textContent = `تم احتساب ${ptsAwarded} نقطة لـ ${wName} وإعادة رص الحجارة. اضغط «جيم جديد» لإخفاء الرسالة وبدء جيم جديد.`;
           }
           renderHalf("topLeft", TOP_LEFT, true, { ...st, pieces: initialPieces() });
           renderHalf("topRight", TOP_RIGHT, true, { ...st, pieces: initialPieces() });
@@ -2329,6 +2340,13 @@
       });
     };
 
+    window.dismissForfeitAndStartNew = async () => {
+      if (roomId) {
+        try { sessionStorage.setItem(`t31_ffb_dismissed_${roomId}`, "1"); } catch {}
+      }
+      document.getElementById("boardForfeitBanner")?.classList.add("hidden");
+      await window.startFreshMatch();
+    };
     window.startFreshMatch = async () => {
       clearInterval(heartbeatTimer);
       if (roomUnsub) { roomUnsub(); roomUnsub = null; }
