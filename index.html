@@ -88,7 +88,8 @@
       align-items: center;
     }
     .p-card.is-me { outline: 2px solid #38bdf8; }
-    .p-card.active-turn { border-color: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.45); }
+    .p-card { background: #1e293b; border-color: #475569; }
+    .p-card.active-turn { background: #052e16; border-color: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.45); }
     .avatar-wrap { position: relative; flex-shrink: 0; }
     .me-badge {
       position: absolute; bottom: -3px; left: 50%; transform: translateX(-50%);
@@ -255,7 +256,7 @@
       .box { padding: 10px; }
       .board-frame { padding: 7px; }
       .board-inner { height: 310px; min-height: 310px; max-height: 310px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
-      .checker { width: 20px; height: 20px; font-size: 8.5px; }
+      .checker { width: 19px; min-width: 19px; max-width: 19px; height: 19px; min-height: 19px; max-height: 19px; aspect-ratio: 1 / 1; flex: 0 0 19px; font-size: 8.5px; }
       .pt.top .checker { margin-top: 1px; }
       .pt.bot .checker { margin-bottom: 1px; }
       .players-bar { gap: 5px; margin-bottom: 6px; }
@@ -300,8 +301,10 @@
     .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: -11px; }
 
     .checker {
-      width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%;
-      display: grid; place-items: center; font-size: 9.5px; font-weight: 900;
+      width: 22px; min-width: 22px; max-width: 22px;
+      height: 22px; min-height: 22px; max-height: 22px;
+      aspect-ratio: 1 / 1; flex: 0 0 22px; border-radius: 50%;
+      display: grid; place-items: center; font-size: 9px; font-weight: 900;
       box-shadow: 0 2px 3px rgba(0,0,0,.45), inset 0 1.5px 1.5px rgba(255,255,255,.45);
       position: relative;
     }
@@ -380,27 +383,27 @@
     </div>
 
     <div class="players-bar">
-      <div id="p1Card" class="p-card">
+      <div id="p1Card" class="p-card" style="align-items:flex-start;">
         <div id="p1Bubble" class="speech-bubble hidden"></div>
-        <div class="avatar-wrap">
+        <div class="avatar-wrap" style="margin-top:-2px;">
           <img id="p1Avatar" class="p-avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23334155'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%23cbd5e1'/%3E%3Cpath d='M12 56c3-11 11-16 20-16s17 5 20 16' fill='%23cbd5e1'/%3E%3C/svg%3E" alt="" />
           <span id="p1MeBadge" class="me-badge hidden">أنت</span>
         </div>
         <div>
-          <strong id="p1Name">بانتظار لاعب</strong>
-          <div class="meta-line">نتيجة الجيم: <strong id="p1MatchScore" style="color:#4ade80;">0</strong> | مستوى <span id="p1Level">1</span> | نقاط <span id="p1Xp">0</span> | <span id="p1Title" style="color:#fbbf24;">لاعب</span></div>
+          <strong id="p1Name" style="display:block;line-height:1.25;">بانتظار لاعب</strong>
+          <div class="meta-line" style="margin-top:3px;">نتيجة: <strong id="p1MatchScore" style="color:#4ade80;">0</strong> · م<span id="p1Level">1</span> · ن<span id="p1Xp">0</span><span id="p1Title" class="hidden"></span></div>
         </div>
       </div>
       <div style="font-size:12px;color:#f59e0b;font-weight:800;">VS</div>
-      <div id="p2Card" class="p-card">
+      <div id="p2Card" class="p-card" style="align-items:flex-start;">
         <div id="p2Bubble" class="speech-bubble hidden"></div>
-        <div class="avatar-wrap">
+        <div class="avatar-wrap" style="margin-top:-2px;">
           <img id="p2Avatar" class="p-avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%23334155'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%23cbd5e1'/%3E%3Cpath d='M12 56c3-11 11-16 20-16s17 5 20 16' fill='%23cbd5e1'/%3E%3C/svg%3E" alt="" />
           <span id="p2MeBadge" class="me-badge hidden">أنت</span>
         </div>
         <div>
-          <strong id="p2Name">بانتظار لاعب</strong>
-          <div class="meta-line">نتيجة الجيم: <strong id="p2MatchScore" style="color:#4ade80;">0</strong> | مستوى <span id="p2Level">1</span> | نقاط <span id="p2Xp">0</span> | <span id="p2Title" style="color:#fbbf24;">لاعب</span></div>
+          <strong id="p2Name" style="display:block;line-height:1.25;">بانتظار لاعب</strong>
+          <div class="meta-line" style="margin-top:3px;">نتيجة: <strong id="p2MatchScore" style="color:#4ade80;">0</strong> · م<span id="p2Level">1</span> · ن<span id="p2Xp">0</span><span id="p2Title" class="hidden"></span></div>
         </div>
       </div>
     </div>
@@ -422,7 +425,7 @@
         <button id="bearOffBtn" class="sec hidden" style="padding:6px 12px;font-size:13px;" onclick="handleBearOffClick()">قش</button>
         <button id="forfeitRoundBtn" class="chip hidden" style="background:#b45309;color:#fef3c7;border:1px solid #fbbf24;" onclick="handleForfeitRound()">إنهاء الدور (15 للخصم)</button>
         <div id="boardToast" class="board-toast hidden" style="position:static;transform:none;animation:none;pointer-events:none;padding:4px 10px;font-size:12px;border-radius:999px;"></div>
-        <span id="diceInfo" style="font-size:13px;color:#cbd5e1;">المتبقي: []</span>
+        <span id="diceInfo" class="hidden"></span>
         <div id="inlineTimer" class="inline-timer hidden" title="عداد الدور">
           <div class="timer-wrap">
             <svg viewBox="0 0 46 46">
@@ -468,15 +471,21 @@
       </div>
     </div>
 
-    <div id="chatBox" class="chat-bar hidden">
-      <div class="panel-title">💬 رسائل سريعة</div>
-      <div id="chatChips" class="chat-chips"></div>
-      <div id="stickerRow" class="sticker-row"></div>
+    <div id="chatBox" class="hidden" style="margin-top:8px;position:relative;">
+      <div style="display:flex;gap:10px;justify-content:center;align-items:center;">
+        <button type="button" class="chip" style="border-radius:999px;padding:7px 16px;background:#1e293b;border:1.5px solid #38bdf8;color:#e0f2fe;" onclick="toggleChatPopover('msg')">☁️ رسائل</button>
+        <button type="button" class="chip" style="border-radius:999px;padding:7px 16px;background:#1e293b;border:1.5px solid #fbbf24;color:#fef3c7;" onclick="toggleChatPopover('stk')">☁️ صور</button>
+      </div>
+      <div id="msgPopover" class="panel hidden" style="margin-top:6px;">
+        <div id="chatChips" class="chat-chips"></div>
+      </div>
+      <div id="stkPopover" class="panel hidden" style="margin-top:6px;">
+        <div id="stickerRow" class="sticker-row" style="margin-top:0;"></div>
+      </div>
       <div id="chatToast" class="chat-toast hidden" style="display:none;"></div>
     </div>
 
-    <div id="log" style="font-size:13px;color:#cbd5e1;margin-top:8px;"></div>
-    <div id="debugLog" style="font-size:12px;color:#fbbf24;margin-top:4px;"></div>
+
     <div class="dev-footer">أحمد القطان</div>
   </div>
 
@@ -942,10 +951,23 @@
         });
       }
     }
+    window.toggleChatPopover = (kind) => {
+      const m = document.getElementById("msgPopover");
+      const s = document.getElementById("stkPopover");
+      if (kind === "msg") {
+        m?.classList.toggle("hidden");
+        s?.classList.add("hidden");
+      } else {
+        s?.classList.toggle("hidden");
+        m?.classList.add("hidden");
+      }
+    };
     async function sendQuickMessage(text, isSticker = false) {
       if (!roomId || !myRole || !currentState) return;
       const sender = currentState.players?.[myRole]?.name || myRole;
       await set(ref(db, `rooms/${roomId}/chat`), { from: myRole, sender, text, isSticker: Boolean(isSticker), ts: Date.now() }).catch(() => {});
+      document.getElementById("msgPopover")?.classList.add("hidden");
+      document.getElementById("stkPopover")?.classList.add("hidden");
     }
     function watchRoomChat(rId) {
       if (chatUnsub) chatUnsub();
@@ -1774,7 +1796,7 @@
             }
             return st;
           });
-          animateCheckerFlight(activeSel ? stepToPoint(myRole, activeSel) : null, ptId, myRole);
+          // flying animation disabled to prevent duplicate piece confusion
           playMoveSound();
           return;
         }
@@ -1912,7 +1934,7 @@
       syncDiceDisplay(st, shouldAnimate);
 
       const remTxt = (st.remainingDice || []).length ? (st.remainingDice || []).join(", ") : "لا يوجد";
-      document.getElementById("diceInfo").textContent = `المتبقي: [${remTxt}]`;
+      
 
       const bearBtn = document.getElementById("bearOffBtn");
       if (bearBtn) {
@@ -2055,7 +2077,9 @@
           const leaverName = st.leftBy ? (st.players?.[st.leftBy]?.name || "الخصم") : "الخصم";
           const winRoleEff = st.winner || (myRole ? myRole : enemyOf(st.leftBy || "p1"));
           const wName = st.players?.[winRoleEff]?.name || winRoleEff;
-          const ptsAwarded = Number(st.rewardPoints || FORFEIT_POINTS);
+          const ptsAwarded = FORFEIT_POINTS;
+          if (s1El && winRoleEff === "p1" && Number(st.matchScores?.p1 || 0) < ptsAwarded) s1El.textContent = String(ptsAwarded);
+          if (s2El && winRoleEff === "p2" && Number(st.matchScores?.p2 || 0) < ptsAwarded) s2El.textContent = String(ptsAwarded);
           if (myRole && winRoleEff === myRole && !st.winner) {
             awardWinnerIfNeeded({ ...st, winner: myRole, winReason: "forfeit", rewardPoints: ptsAwarded });
           }
@@ -2085,7 +2109,7 @@
         ? ` | نتيجة القرعة: ${p1?.name || "p1"} [${(or.p1Pair||[]).join("+")}=${or.p1Sum}] × ${p2?.name || "p2"} [${(or.p2Pair||[]).join("+")}=${or.p2Sum}]`
         : "";
       const cleanMove = (st.lastMove || "").includes("خروج الخصم") ? "" : (st.lastMove || "");
-      document.getElementById("log").textContent = cleanMove + openSummary;
+      
     }
 
     window.handleContinueRound = async () => {
