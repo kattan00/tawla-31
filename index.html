@@ -588,17 +588,45 @@
       return (p.get("invite") || p.get("room") || "").trim().toUpperCase();
     }
     window.copyInvite = async () => {
-      if (!roomId) {
-        document.getElementById("log").textContent = "ادخل غرفة أولاً لإنشاء رابط دعوة صديق.";
-        return;
+      let targetRoomId = roomId;
+      if (!targetRoomId) {
+        targetRoomId = "R" + Math.random().toString(36).slice(2, 7).toUpperCase();
+        roomId = targetRoomId;
+        if (!myRole) myRole = "p1";
+        const st = createFreshState("waiting");
+        const sid = getGuestSessionId();
+        st.players.p1 = {
+          name: getGuestName(),
+          email: "",
+          uid: "",
+          key: sid,
+          xp: 0,
+          authType: "guest",
+          photo: GUEST_AVATAR,
+          persistXp: false
+        };
+        await set(ref(db, `rooms/${targetRoomId}`), st).catch(() => {});
+        document.getElementById("lobbyPanel")?.classList.add("hidden");
+        document.getElementById("newMatchBtn")?.classList.remove("hidden");
+        document.getElementById("chatBox")?.classList.remove("hidden");
+        initQuickChat();
+        watchRoomChat(targetRoomId);
+        setupPresence(targetRoomId, myRole);
+        if (roomUnsub) roomUnsub();
+        roomUnsub = onValue(ref(db, `rooms/${targetRoomId}`), (snap) => {
+          if (!snap.exists()) return;
+          currentState = snap.val();
+          render(currentState);
+        });
       }
+
       let link = "";
       try {
         const u = new URL(location.href);
-        u.searchParams.set("invite", roomId);
+        u.searchParams.set("invite", targetRoomId);
         link = u.toString();
       } catch {
-        link = `?invite=${encodeURIComponent(roomId)}`;
+        link = `?invite=${encodeURIComponent(targetRoomId)}`;
       }
       let copied = false;
       try {
@@ -623,8 +651,8 @@
       const inp = document.getElementById("inviteLinkInput");
       if (box && inp) { box.classList.remove("hidden"); inp.value = link; inp.focus(); inp.select(); }
       document.getElementById("log").textContent = copied
-        ? `تم نسخ رابط دعوة صديق (${roomId}): ${link}`
-        : `انسخ رابط الدعوة (${roomId}) من الحقل الظاهر: ${link}`;
+        ? `تم نسخ رابط دعوة صديق (${targetRoomId}): ${link}`
+        : `انسخ رابط الدعوة (${targetRoomId}) من الحقل الظاهر: ${link}`;
     };
 
     function initQuickChat() {
