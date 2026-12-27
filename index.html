@@ -337,6 +337,7 @@
     <div class="row" style="justify-content:space-between;margin-bottom:8px;">
       <h2><img class="game-icon" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2343220d'/%3E%3Crect x='4' y='4' width='56' height='56' rx='11' fill='none' stroke='%23f59e0b' stroke-width='3'/%3E%3Ccircle cx='21' cy='23' r='7' fill='%23fffef9'/%3E%3Ccircle cx='43' cy='41' r='7' fill='%23f59e0b'/%3E%3Ctext x='32' y='38' text-anchor='middle' font-family='Arial' font-size='16' font-weight='bold' fill='%23fef3c7'%3E31%3C/text%3E%3C/svg%3E" alt="طاولة 31" /> طاولة 31</h2>
       <div class="row" style="margin:0;">
+        <button id="fsBtn" class="chip" onclick="toggleFullscreen()">⛶ ملء الشاشة</button>
         <button id="soundBtn" class="chip" onclick="toggleSound()">🔊 الصوت</button>
         <button id="inviteBtn" class="chip" onclick="copyInvite()">🔗 دعوة صديق</button>
         <label id="photoUploadLabel" class="chip hidden" for="photoInput" style="cursor:pointer;">🖼️ صورتي</label>
@@ -568,6 +569,23 @@
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       return audioCtx;
     }
+    window.toggleFullscreen = () => {
+      try {
+        const box = document.querySelector(".box") || document.documentElement;
+        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!isFs) {
+          const req = box.requestFullscreen || box.webkitRequestFullscreen || box.msRequestFullscreen;
+          if (req) req.call(box).catch(() => {});
+        } else {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+          if (exit) exit.call(document).catch(() => {});
+        }
+      } catch {}
+    };
+    document.addEventListener("fullscreenchange", () => {
+      const btn = document.getElementById("fsBtn");
+      if (btn) btn.textContent = document.fullscreenElement ? "🗗 خروج" : "⛶ ملء الشاشة";
+    });
     window.toggleSound = () => {
       soundOn = !soundOn;
       document.getElementById("soundBtn").textContent = soundOn ? "🔊 الصوت" : "🔇 صامت";
@@ -1560,7 +1578,11 @@
                 st.openingDice = { p1: null, p2: null };
                 st.openingDecided = false;
                 st.openingLocked = false;
+                st.openingStartedAt = Date.now();
                 st.phase = "opening_roll";
+                st.status = "playing";
+                st.turnStartedAt = 0;
+                st.remainingDice = [];
                 st.lastMove = `تعادل في القرعة (جولة ${currentRound}: ${rolls.p1} - ${rolls.p2}) — ارميا من جديد`;
                 return st;
               }
@@ -1733,7 +1755,7 @@
       if (!roomId || !myRole || !currentState || currentState.winner || !currentState.turnStartedAt) return;
       if (Date.now() - currentState.turnStartedAt < TURN_SECONDS * 1000) return;
       await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-        if (!st || st.winner || !st.turnStartedAt || st.phase === "opening_roll" || !st.openingLocked) return st;
+        if (!st || st.winner || !st.turnStartedAt || st.phase === "opening_roll" || !st.openingDecided || !st.openingLocked) return st;
         if (Date.now() - st.turnStartedAt < TURN_SECONDS * 1000) return st;
         const activeRole = st.turn;
         const missed = { ...(st.missedTurns || { p1: 0, p2: 0 }) };
@@ -1854,7 +1876,7 @@
       } else if (!p1 || !p2) {
         setStatus(`غرفة ${roomId} — في انتظار اللاعب الثاني`);
         rollBtn.disabled = true; strip?.classList.remove("my-turn");
-      } else if (st.phase === "opening_roll") {
+      } else if (st.phase === "opening_roll" || !st.openingDecided) {
         const curRKey = `r${Number(st.openingRound || 1)}`;
         const r = st.openingRoundRolls?.[curRKey] || {};
         const od = st.openingRoundDice?.[curRKey] || {};
