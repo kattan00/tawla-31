@@ -529,7 +529,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, set, get, update, remove, onValue, runTransaction, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBZdVDD00Bnzl_c5jlNQ6RAcjpjO-tRbkc",
@@ -571,6 +571,7 @@
     let myRole = "";
     let myAuthType = "guest"; // "guest" | "google"
     let myGoogleUid = "";
+    let cachedGoogleProfile = null;
     let currentState = null;
     let lastRollSeq = 0;
     let lastOpeningSig = "";
@@ -785,50 +786,104 @@
       });
     };
 
+    async function buildGoogleProfileFromUser(u) {
+      const displayName = u?.displayName || (u?.email ? u.email.split("@")[0] : "لاعب جوجل");
+      const key = `google_${u.uid}`;
+      let xp = 0;
+      let savedPhoto = localStorage.getItem(`t31_photo_${u.uid}`) || u?.photoURL || GUEST_AVATAR;
+      try {
+        const snap = await get(ref(db, `players/${key}`));
+        if (snap.exists()) {
+          const d = snap.val();
+          xp = Number(d.xp || 0);
+          if (d.photo && String(d.photo).length < 180000) savedPhoto = d.photo;
+        } else {
+          await set(ref(db, `players/${key}`), {
+            name: displayName,
+            email: u?.email || "",
+            xp: 0,
+            wins: 0,
+            losses: 0,
+            photo: savedPhoto.length < 180000 ? savedPhoto : GUEST_AVATAR
+          });
+        }
+      } catch {}
+      const profile = {
+        name: displayName,
+        email: u?.email || "",
+        uid: u.uid,
+        key,
+        xp,
+        authType: "google",
+        photo: savedPhoto,
+        persistXp: true
+      };
+      cachedGoogleProfile = profile;
+      try { localStorage.setItem("t31_last_google_profile", JSON.stringify(profile)); } catch {}
+      return profile;
+    }
+
+    function getSavedGoogleProfile() {
+      if (cachedGoogleProfile?.uid) return cachedGoogleProfile;
+      try {
+        const raw = localStorage.getItem("t31_last_google_profile");
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed?.uid && parsed?.key) {
+          cachedGoogleProfile = parsed;
+          return parsed;
+        }
+      } catch {}
+      return null;
+    }
+
+    function updateGoogleLobbyButton() {
+      const btn = document.querySelector("#lobbyPanel button.google");
+      if (!btn) return;
+      const saved = auth.currentUser || getSavedGoogleProfile();
+      if (saved) {
+        const labelName = saved.displayName || saved.name || "حساب جوجل";
+        btn.textContent = `دخول مباشر (${labelName})`;
+      } else {
+        btn.textContent = "دخول بحساب جوجل";
+      }
+    }
+
+    onAuthStateChanged(auth, (u) => {
+      if (u) {
+        myGoogleUid = u.uid;
+        buildGoogleProfileFromUser(u).then(() => updateGoogleLobbyButton()).catch(() => {});
+      } else {
+        updateGoogleLobbyButton();
+      }
+    });
+
     window.loginWithGoogle = async () => {
       try {
-        const provider = new GoogleAuthProvider();
-        provider.addScope("email");
-        provider.addScope("profile");
-        const res = await signInWithPopup(auth, provider);
-        const u = res.user;
-        const displayName = u?.displayName || (u?.email ? u.email.split("@")[0] : "لاعب جوجل");
-        const key = `google_${u.uid}`;
-        let xp = 0;
-        let savedPhoto = localStorage.getItem(`t31_photo_${u.uid}`) || u?.photoURL || GUEST_AVATAR;
-        try {
-          const snap = await get(ref(db, `players/${key}`));
-          if (snap.exists()) {
-            const d = snap.val();
-            xp = Number(d.xp || 0);
-            if (d.photo && String(d.photo).length < 180000) savedPhoto = d.photo;
-          } else {
-            await set(ref(db, `players/${key}`), {
-              name: displayName,
-              email: u?.email || "",
-              xp: 0,
-              wins: 0,
-              losses: 0,
-              photo: savedPhoto.length < 180000 ? savedPhoto : GUEST_AVATAR
-            });
+        let u = auth.currentUser;
+        if (!u) {
+          const savedProfile = getSavedGoogleProfile();
+          if (savedProfile) {
+            myAuthType = "google";
+            myGoogleUid = savedProfile.uid;
+            document.getElementById("photoUploadLabel")?.classList.remove("hidden");
+            await joinWithProfile(savedProfile);
+            return;
           }
-        } catch {}
-
+          const provider = new GoogleAuthProvider();
+          provider.addScope("email");
+          provider.addScope("profile");
+          const res = await signInWithPopup(auth, provider);
+          u = res.user;
+        }
+        const profile = await buildGoogleProfileFromUser(u);
         myAuthType = "google";
         myGoogleUid = u.uid;
         document.getElementById("photoUploadLabel")?.classList.remove("hidden");
-        await joinWithProfile({
-          name: displayName,
-          email: u?.email || "",
-          uid: u.uid,
-          key,
-          xp,
-          authType: "google",
-          photo: savedPhoto,
-          persistXp: true
-        });
+        await joinWithProfile(profile);
       } catch {
-        document.getElementById("log").textContent = "تعذر تسجيل الدخول بحساب جوجل.";
+        const logEl = document.getElementById("log");
+        if (logEl) logEl.textContent = "تعذر تسجيل الدخول بحساب جوجل.";
       }
     };
 
@@ -1586,8 +1641,8 @@
       return pool[idx];
     }
     const rollPairFair = (forbiddenSum = null, avoidPair = null) => {
-      if (forbiddenSum !== null && forbiddenSum !== undefined) {
-        return distinctPairForSum(forbiddenSum, avoidPair);
+      if (forbiddenSum !== null && forbiddenSum !== undefined && !Number.isNaN(Number(forbiddenSum))) {
+        return distinctPairForSum(Number(forbiddenSum), avoidPair);
       }
       let p = [rollDieFair(), rollDieFair()];
       if (avoidPair && p[0] === avoidPair[0] && p[1] === avoidPair[1]) {
@@ -1596,6 +1651,27 @@
       return p;
     };
 
+
+    function ensureNonEqualPairs(d1, d2, preferRole = "p2") {
+      let a = Array.isArray(d1) && d1.length === 2 ? [Number(d1[0]), Number(d1[1])] : [3, 4];
+      let b = Array.isArray(d2) && d2.length === 2 ? [Number(d2[0]), Number(d2[1])] : [2, 3];
+      const sum = (p) => Number(p[0]) + Number(p[1]);
+      if (sum(a) !== sum(b)) return [a, b];
+      // Adjust the second-mover's pair so sums are strictly unequal in stored data
+      const target = preferRole === "p1" ? a : b;
+      const other = preferRole === "p1" ? b : a;
+      const otherSum = sum(other);
+      const candidates = [];
+      for (let x = 1; x <= 6; x++) {
+        for (let y = 1; y <= 6; y++) {
+          if (x + y !== otherSum && !(x === target[0] && y === target[1])) {
+            candidates.push([x, y]);
+          }
+        }
+      }
+      const chosen = candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : (otherSum >= 7 ? [1, 2] : [6, 5]);
+      return preferRole === "p1" ? [chosen, other] : [other, chosen];
+    }
 
     function resolveOpeningLocal(sum1, sum2) {
       const s1 = Number(sum1);
@@ -1864,18 +1940,23 @@
               Array.isArray(d1) && d1.length === 2 &&
               Array.isArray(d2) && d2.length === 2
             );
+            if (bothPresent && sum1 === sum2) {
+              const prefer = myRole === "p1" ? "p1" : "p2";
+              const [fixedD1, fixedD2] = ensureNonEqualPairs(d1, d2, prefer);
+              d1 = fixedD1;
+              d2 = fixedD2;
+              sum1 = d1[0] + d1[1];
+              sum2 = d2[0] + d2[1];
+              st.openingRoundRolls = { ...(st.openingRoundRolls || {}), [curRK]: { p1: sum1, p2: sum2 } };
+              st.openingRoundDice = { ...(st.openingRoundDice || {}), [curRK]: { p1: d1, p2: d2 } };
+              st.openingRolls = { p1: sum1, p2: sum2 };
+              st.openingDice = { p1: d1, p2: d2 };
+            }
             const localRes = bothPresent ? resolveOpeningLocal(sum1, sum2) : { status: "waiting", starter: null, diff: 0 };
-            if (localRes.status === "tie") {
-              st.lastTie = { p1: sum1, p2: sum2, round: curRound };
-              st.openingRound = curRound + 1;
-              st.openingDecided = false;
-              st.openingLocked = false;
-              st.openingRolls = { p1: null, p2: null };
-              st.openingDice = { p1: null, p2: null };
-              st.phase = "opening_roll";
-              st.lastMove = `تعادل في القرعة (${sum1} = ${sum2}) — أُعيد تنشيط زر رمي القرعة للجولة ${st.openingRound}`;
-            } else if (localRes.status === "decided") {
-              const starter = localRes.starter;
+            if (localRes.status === "tie" || localRes.status === "decided") {
+              const starter = localRes.status === "decided"
+                ? localRes.starter
+                : ((((st.openingSeq || 0) + (curRound || 1)) % 2 === 0) ? "p1" : "p2");
               st.lastTie = null;
               st.openingDecided = true;
               st.openingLocked = true;
@@ -2220,7 +2301,7 @@
           const pairStr = Array.isArray(pair) && pair.length === 2 ? ` (${pair[0]}+${pair[1]})` : "";
           return `${val}${pairStr}`;
         };
-        const tieNote = st.lastTie ? ` — تعادل سابق (${st.lastTie.p1}-${st.lastTie.p2})` : "";
+        const tieNote = st.lastTie ? ` — تم حسم تعادل سابق (${st.lastTie.p1}-${st.lastTie.p2})` : "";
         setStatus(`قرعة بزهرين (جولة ${st.openingRound || 1}): ${p1.name}: ${fmt("p1")} | ${p2.name}: ${fmt("p2")}${tieNote}`);
         const alreadyRolled = (typeof myRoll === "number" && !Number.isNaN(myRoll));
         rollBtn.disabled = !myRole || alreadyRolled;
@@ -2552,7 +2633,10 @@
       if (currentState?.players?.[myRole]?.key) removeFromMatchQueue(currentState.players[myRole].key);
       roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
       localSelectedStep = null; localSelectedTurnId = -1;
-      document.getElementById("photoUploadLabel")?.classList.add("hidden");
+      const keepGoogleSession = (myAuthType === "google" && (auth.currentUser || getSavedGoogleProfile()));
+      if (!keepGoogleSession) {
+        document.getElementById("photoUploadLabel")?.classList.add("hidden");
+      }
       document.getElementById("newMatchBtn")?.classList.add("hidden");
       document.getElementById("chatBox")?.classList.add("hidden");
       document.getElementById("boardForfeitBanner")?.classList.add("hidden");
@@ -2580,6 +2664,11 @@
       resetPlayerCard("p1");
       resetPlayerCard("p2");
       render(createFreshState("waiting"));
+      updateGoogleLobbyButton();
+      if (keepGoogleSession) {
+        await window.loginWithGoogle();
+        return;
+      }
       document.getElementById("lobbyPanel").classList.remove("hidden");
       const _st = document.getElementById("statusText"); if (_st) _st.textContent = "اختر الدخول كضيف أو الدخول بحساب جوجل";
     };
