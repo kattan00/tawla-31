@@ -852,7 +852,7 @@
         openingDecided: false, openingRoundRolls: {},
         openingRolls: { p1: null, p2: null }, openingDice: { p1: null, p2: null }, openingSeq: 0, openingLastActor: null, openingResult: null, openingPlayRollSeq: 0,
         lastTie: null, turn: "p1", turnId: 0, turnStartedAt: 0,
-        missedTurns: { p1: 0, p2: 0 }, dice: [1, 1], lastDice: [1, 1], rollSeq: 0,
+        missedTurns: { p1: 0, p2: 0 }, dice: [3, 5], lastDice: [3, 5], rollSeq: 0,
         remainingDice: [], pieces: initialPieces(), players: { p1: null, p2: null },
         matchScores: { p1: 0, p2: 0 }, roundNumber: 1, roundWinner: null,
         continueVotes: { p1: false, p2: false },
@@ -1555,17 +1555,46 @@
       }
     }
 
+    let localEntropyCounter = 0;
     function rollDieFair() {
+      localEntropyCounter = (localEntropyCounter + 1) % 1000000;
+      const mix = (Date.now() ^ (localEntropyCounter * 2654435761)) >>> 0;
       if (window.crypto && window.crypto.getRandomValues) {
-        const arr = new Uint32Array(1);
+        const arr = new Uint32Array(2);
         const limit = Math.floor(0xffffffff / 6) * 6;
         let x = 0;
-        do { window.crypto.getRandomValues(arr); x = arr[0]; } while (x >= limit);
+        do {
+          window.crypto.getRandomValues(arr);
+          x = ((arr[0] ^ arr[1] ^ mix) >>> 0);
+        } while (x >= limit);
         return (x % 6) + 1;
       }
-      return Math.floor(Math.random() * 6) + 1;
+      return (mix % 6) + 1;
     }
-    const rollPairFair = () => [rollDieFair(), rollDieFair()];
+    function distinctPairForSum(forbiddenSum, avoidPair = null) {
+      const allPairs = [];
+      for (let a = 1; a <= 6; a++) {
+        for (let b = 1; b <= 6; b++) {
+          const s = a + b;
+          if (forbiddenSum !== null && forbiddenSum !== undefined && s === Number(forbiddenSum)) continue;
+          if (avoidPair && avoidPair[0] === a && avoidPair[1] === b) continue;
+          allPairs.push([a, b]);
+        }
+      }
+      const pool = allPairs.length ? allPairs : [[6, 5], [5, 6]];
+      const idx = Math.floor(Math.random() * pool.length);
+      return pool[idx];
+    }
+    const rollPairFair = (forbiddenSum = null, avoidPair = null) => {
+      if (forbiddenSum !== null && forbiddenSum !== undefined) {
+        return distinctPairForSum(forbiddenSum, avoidPair);
+      }
+      let p = [rollDieFair(), rollDieFair()];
+      if (avoidPair && p[0] === avoidPair[0] && p[1] === avoidPair[1]) {
+        p = distinctPairForSum(null, avoidPair);
+      }
+      return p;
+    };
 
     function isBlocked(st, role, pointId) {
       const enemy = enemyOf(role);
@@ -1750,22 +1779,32 @@
         const expectedRound = currentState.openingRound || 1;
         const roundKey = `r${expectedRound}`;
         const enemyRole = enemyOf(myRole);
-        let pair = rollPairFair();
-        // اقرأ رمية الخصم أولاً لمنع أي تعادل من الأساس قبل الكتابة
+        let oppSum = null;
+        let oppPair = null;
         try {
-          const oppSnap = await get(ref(db, `rooms/${roomId}/opening/${roundKey}/${enemyRole}`));
-          if (oppSnap.exists()) {
-            const oppSum = Number(oppSnap.val()?.sum);
-            let guard = 0;
-            while ((pair[0] + pair[1]) === oppSum && guard < 30) {
-              pair = rollPairFair();
-              guard++;
-            }
-            if ((pair[0] + pair[1]) === oppSum) {
-              pair = oppSum === 12 ? [5, 6] : [pair[0], (pair[1] % 6) + 1];
-            }
+          const [oppSnap, stateOppSumSnap, stateOppDiceSnap] = await Promise.all([
+            get(ref(db, `rooms/${roomId}/opening/${roundKey}/${enemyRole}`)).catch(() => null),
+            get(ref(db, `rooms/${roomId}/openingRolls/${enemyRole}`)).catch(() => null),
+            get(ref(db, `rooms/${roomId}/openingDice/${enemyRole}`)).catch(() => null)
+          ]);
+          if (oppSnap && oppSnap.exists()) {
+            const v = oppSnap.val();
+            if (v && v.sum !== undefined && v.sum !== null) oppSum = Number(v.sum);
+            if (Array.isArray(v?.dice) && v.dice.length === 2) oppPair = v.dice;
+          }
+          if ((oppSum === null || Number.isNaN(oppSum)) && stateOppSumSnap && stateOppSumSnap.exists()) {
+            const sv = Number(stateOppSumSnap.val());
+            if (!Number.isNaN(sv)) oppSum = sv;
+          }
+          if (!oppPair && stateOppDiceSnap && stateOppDiceSnap.exists()) {
+            const dv = stateOppDiceSnap.val();
+            if (Array.isArray(dv) && dv.length === 2) oppPair = dv;
           }
         } catch {}
+        const lastPair = Array.isArray(currentState?.lastDice) && currentState.lastDice.length === 2 ? currentState.lastDice : null;
+        let pair = (oppSum !== null && !Number.isNaN(oppSum))
+          ? rollPairFair(oppSum, oppPair || lastPair)
+          : rollPairFair(null, lastPair);
         const mySum = pair[0] + pair[1];
         try {
           // Step 1: Write this player's own opening roll to an isolated node (avoids cross-player transaction aborts)
@@ -1815,18 +1854,10 @@
               Array.isArray(d1) && d1.length === 2 &&
               Array.isArray(d2) && d2.length === 2
             );
-            // قاعدة منع التساوي الصريحة: إذا سبق لاعب بمجموع، يُمنع الثاني من نفس المجموع
+            // قاعدة منع التساوي الحتمية: إذا تساوى المجموعان يُمنع الثاني ويُختار زوج مختلف تماماً
             if (bothPresent && sum1 === sum2) {
               const forbiddenSum = myRole === "p2" ? sum1 : sum2;
-              let altPair = rollPairFair();
-              let guard = 0;
-              while ((altPair[0] + altPair[1]) === forbiddenSum && guard < 24) {
-                altPair = rollPairFair();
-                guard++;
-              }
-              if ((altPair[0] + altPair[1]) === forbiddenSum) {
-                altPair = forbiddenSum === 12 ? [5, 6] : [altPair[0], (altPair[1] % 6) + 1];
-              }
+              const altPair = distinctPairForSum(forbiddenSum, myRole === "p2" ? d1 : d2);
               const altSum = altPair[0] + altPair[1];
               if (myRole === "p2") {
                 sum2 = altSum;
