@@ -425,7 +425,7 @@
         </div>
         <div>
           <strong id="p1Name" style="display:block;line-height:1.25;">بانتظار لاعب</strong>
-          <div class="meta-line" style="margin-top:3px;">نتيجة: <strong id="p1MatchScore" style="color:#4ade80;">0</strong> · م<span id="p1Level">1</span> · ن<span id="p1Xp">0</span><span id="p1Title" class="hidden"></span></div>
+          <div class="meta-line" style="margin-top:3px;">نتيجة: <strong id="p1MatchScore" style="color:#4ade80;">0</strong> · م<span id="p1Level">1</span> · نقاط <span id="p1Xp">0</span><span id="p1Title" class="hidden"></span></div>
         </div>
       </div>
       <div style="font-size:12px;color:#f59e0b;font-weight:800;">VS</div>
@@ -437,7 +437,7 @@
         </div>
         <div>
           <strong id="p2Name" style="display:block;line-height:1.25;">بانتظار لاعب</strong>
-          <div class="meta-line" style="margin-top:3px;">نتيجة: <strong id="p2MatchScore" style="color:#4ade80;">0</strong> · م<span id="p2Level">1</span> · ن<span id="p2Xp">0</span><span id="p2Title" class="hidden"></span></div>
+          <div class="meta-line" style="margin-top:3px;">نتيجة: <strong id="p2MatchScore" style="color:#4ade80;">0</strong> · م<span id="p2Level">1</span> · نقاط <span id="p2Xp">0</span><span id="p2Title" class="hidden"></span></div>
         </div>
       </div>
     </div>
@@ -1407,6 +1407,49 @@
           return;
         }
         currentState = nextState;
+        if (
+          myRole === "p1" &&
+          nextState &&
+          !nextState.winner &&
+          nextState.players?.p1 &&
+          nextState.players?.p2 &&
+          !nextState.openingDecided &&
+          nextState.phase === "opening_roll"
+        ) {
+          const rkAuto = `r${Number(nextState.openingRound || 1)}`;
+          const opAuto = nextState.opening?.[rkAuto] || {};
+          if (opAuto.p1 && opAuto.p2 && typeof opAuto.p1.sum === "number" && typeof opAuto.p2.sum === "number") {
+            runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+              if (!st || st.winner || st.openingDecided) return st;
+              const map = st.opening?.[rkAuto] || {};
+              if (!map.p1 || !map.p2) return st;
+              let d1 = [...map.p1.dice];
+              let d2 = [...map.p2.dice];
+              let sum1 = Number(map.p1.sum);
+              let sum2 = Number(map.p2.sum);
+              if (sum1 === sum2) {
+                const [fixedD1, fixedD2] = ensureNonEqualPairs(d1, d2, "p2");
+                d1 = fixedD1; d2 = fixedD2;
+                sum1 = d1[0] + d1[1]; sum2 = d2[0] + d2[1];
+              }
+              const starter = sum1 > sum2 ? "p1" : "p2";
+              st.lastTie = null;
+              st.openingDecided = true;
+              st.openingLocked = true;
+              st.turn = starter;
+              st.turnId = (st.turnId || 0) + 1;
+              st.phase = "roll";
+              st.status = "playing";
+              st.remainingDice = [];
+              st.missedTurns = { p1: 0, p2: 0 };
+              st.turnStartedAt = Date.now();
+              st.openingResult = { round: Number(st.openingRound || 1), p1Pair: d1, p2Pair: d2, p1Sum: sum1, p2Sum: sum2, starter, ts: Date.now() };
+              st.dice = starter === "p1" ? d1 : d2;
+              st.lastDice = st.dice;
+              return st;
+            }).catch(() => {});
+          }
+        }
         render(currentState);
       });
     }
@@ -1902,8 +1945,13 @@
 
           // Step 2: Single-round opening roll with guaranteed non-tie & alternating/random starter
           const txRes = await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-            if (!st || st.winner || st.openingDecided || st.openingLocked) return st;
+            if (!st || st.winner) return st;
             if (!st.players?.p1 || !st.players?.p2) return st;
+            const curRoundChk = Number(st.openingRound || 1);
+            const curRKChk = `r${curRoundChk}`;
+            const curMapChk = st.opening?.[curRKChk] || {};
+            const hasBothNow = Boolean(curMapChk.p1 && curMapChk.p2);
+            if ((st.openingDecided || st.openingLocked) && !hasBothNow) return st;
             const rk = "r1";
             const opMap = st.opening?.[rk] || {};
             const r1 = opMap.p1 || st.openingRoundRolls?.[rk]?.p1;
