@@ -749,18 +749,23 @@
         if (req) req.call(el).catch(() => {});
       } catch {}
     }
-    function getGuestSessionId(forceNew = false) {
-      let sid = forceNew ? null : sessionStorage.getItem("t31_guest_sid");
-      if (!sid) {
-        const code = String(Math.floor(1000 + Math.random() * 9000));
-        sid = "g_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6) + "_" + code;
-        sessionStorage.setItem("t31_guest_sid", sid);
-      }
+    function generateFreshGuestId() {
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      const sid = "g_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6) + "_" + code;
+      try { sessionStorage.setItem("t31_guest_sid", sid); } catch {}
       return sid;
     }
 
-    function getGuestName() {
-      const sid = getGuestSessionId();
+    function getGuestSessionId(forceNew = false) {
+      if (forceNew) return generateFreshGuestId();
+      let sid = null;
+      try { sid = sessionStorage.getItem("t31_guest_sid"); } catch {}
+      if (!sid) sid = generateFreshGuestId();
+      return sid;
+    }
+
+    function getGuestName(sidOverride = null) {
+      const sid = sidOverride || getGuestSessionId();
       const code = sid.split("_").pop();
       return `ضيف ${code}`;
     }
@@ -769,9 +774,9 @@
       myAuthType = "guest";
       myGoogleUid = "";
       document.getElementById("photoUploadLabel")?.classList.add("hidden");
-      const sid = getGuestSessionId();
+      const sid = generateFreshGuestId();
       await joinWithProfile({
-        name: getGuestName(),
+        name: getGuestName(sid),
         key: sid,
         xp: 0,
         authType: "guest",
@@ -2557,6 +2562,29 @@
       document.getElementById("chatBox")?.classList.add("hidden");
       document.getElementById("boardForfeitBanner")?.classList.add("hidden");
       document.getElementById("roundBanner")?.classList.add("hidden");
+      const resetPlayerCard = (prefix) => {
+        const nameEl = document.getElementById(`${prefix}Name`);
+        const scoreEl = document.getElementById(`${prefix}MatchScore`);
+        const lvlEl = document.getElementById(`${prefix}Level`);
+        const xpEl = document.getElementById(`${prefix}Xp`);
+        const titleEl = document.getElementById(`${prefix}Title`);
+        const avatarEl = document.getElementById(`${prefix}Avatar`);
+        const bubbleEl = document.getElementById(`${prefix}Bubble`);
+        const badgeEl = document.getElementById(`${prefix}MeBadge`);
+        const cardEl = document.getElementById(`${prefix}Card`);
+        if (nameEl) nameEl.textContent = "بانتظار لاعب";
+        if (scoreEl) scoreEl.textContent = "0";
+        if (lvlEl) lvlEl.textContent = "1";
+        if (xpEl) xpEl.textContent = "0";
+        if (titleEl) { titleEl.textContent = ""; titleEl.classList.add("hidden"); }
+        if (avatarEl) avatarEl.src = GUEST_AVATAR;
+        if (bubbleEl) { bubbleEl.textContent = ""; bubbleEl.classList.add("hidden"); }
+        if (badgeEl) badgeEl.classList.add("hidden");
+        if (cardEl) cardEl.classList.remove("active-turn", "is-me");
+      };
+      resetPlayerCard("p1");
+      resetPlayerCard("p2");
+      render(createFreshState("waiting"));
       document.getElementById("lobbyPanel").classList.remove("hidden");
       const _st = document.getElementById("statusText"); if (_st) _st.textContent = "اختر الدخول كضيف أو الدخول بحساب جوجل";
     };
