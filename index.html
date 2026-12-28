@@ -101,6 +101,36 @@
     button:disabled { opacity: .45; cursor: not-allowed; }
     .hidden { display: none !important; }
 
+        .visitor-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #e2e8f0;
+    }
+    .v-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 999px;
+      padding: 3px 9px;
+    }
+    .v-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+    }
     .players-bar {
       display: grid;
       grid-template-columns: 1fr auto 1fr;
@@ -416,6 +446,7 @@
       <button class="google" onclick="loginWithGoogle()">دخول بحساب جوجل</button>
     </div>
 
+    
     <div class="players-bar">
       <div id="p1Card" class="p-card" style="align-items:flex-start;">
         <div id="p1Bubble" class="speech-bubble hidden"></div>
@@ -523,7 +554,13 @@
     </div>
 
 
-    <div class="dev-footer">أحمد القطان</div>
+    <div class="dev-footer">
+      <div>تصميم وتطوير: أحمد القطان</div>
+      <div id="visitorBar" class="visitor-bar" style="justify-content:center;margin-top:6px;margin-bottom:0;">
+        <span class="v-pill"><span class="v-dot"></span> الآن: <strong id="onlineNowCount" style="color:#4ade80;">1</strong></span>
+        <span class="v-pill">آخر 24 ساعة: <strong id="active24hCount" style="color:#fbbf24;">1</strong></span>
+      </div>
+    </div>
   </div>
 
   <script type="module">
@@ -2711,7 +2748,81 @@
       };
       resetPlayerCard("p1");
       resetPlayerCard("p2");
-      render(createFreshState("waiting"));
+  
+    // Site-wide visitor counter (Online Now + Rolling 24h) using Firebase RTDB
+    (function initVisitorCounter() {
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const ONLINE_WINDOW_MS = 90 * 1000;
+      let vid = "";
+      try {
+        vid = localStorage.getItem("t31_visitor_id") || "";
+        if (!vid) {
+          vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+          localStorage.setItem("t31_visitor_id", vid);
+        }
+      } catch {
+        vid = "v_tmp_" + Math.random().toString(36).slice(2, 8);
+      }
+      const key = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
+      const presRef = ref(db, `site_stats/online/${key}`);
+      const seenRef = ref(db, `site_stats/seen24h/${key}`);
+
+      const ping = () => {
+        const now = Date.now();
+        const activeKey = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
+        const pRef = ref(db, `site_stats/online/${activeKey}`);
+        const sRef = ref(db, `site_stats/seen24h/${activeKey}`);
+        set(pRef, { online: true, ts: now }).catch(() => {});
+        onDisconnect(pRef).remove().catch(() => {});
+        set(sRef, { ts: now }).catch(() => {});
+      };
+      ping();
+      setInterval(ping, 25000);
+      window.addEventListener("pagehide", () => {
+        const activeKey = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
+        remove(ref(db, `site_stats/online/${activeKey}`)).catch(() => {});
+      });
+
+      onValue(ref(db, "site_stats/online"), (snap) => {
+        const now = Date.now();
+        let count = 0;
+        if (snap.exists()) {
+          const val = snap.val() || {};
+          Object.values(val).forEach((item) => {
+            if (item && item.online !== false && (now - Number(item.ts || 0)) <= ONLINE_WINDOW_MS) {
+              count += 1;
+            }
+          });
+        }
+        const el = document.getElementById("onlineNowCount");
+        if (el) el.textContent = String(Math.max(1, count));
+      });
+
+      onValue(ref(db, "site_stats/seen24h"), (snap) => {
+        const now = Date.now();
+        let count = 0;
+        if (snap.exists()) {
+          const val = snap.val() || {};
+          const staleKeys = [];
+          Object.entries(val).forEach(([k, item]) => {
+            const ts = Number(item?.ts || 0);
+            if (ts && (now - ts) <= DAY_MS) {
+              count += 1;
+            } else {
+              staleKeys.push(k);
+            }
+          });
+          // Light cleanup of expired entries (>24h)
+          staleKeys.slice(0, 10).forEach((k) => {
+            remove(ref(db, `site_stats/seen24h/${k}`)).catch(() => {});
+          });
+        }
+        const el = document.getElementById("active24hCount");
+        if (el) el.textContent = String(Math.max(1, count));
+      });
+    })();
+
+    render(createFreshState("waiting"));
       updateGoogleLobbyButton();
       if (keepGoogleSession) {
         await window.loginWithGoogle();
