@@ -289,8 +289,8 @@
       .board-frame { padding: 7px; }
       .board-inner { height: 365px; min-height: 365px; max-height: 365px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
       .checker { width: 25px; min-width: 25px; max-width: 25px; height: 25px; min-height: 25px; max-height: 25px; aspect-ratio: 1 / 1; flex: 0 0 25px; font-size: 9.5px; }
-      .stack .checker + .checker { margin-top: -5px; }
-      .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: -5px; }
+      .stack .checker + .checker { margin-top: 0px; }
+      .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: 0px; }
       .pt.top .checker { margin-top: 1px; }
       .pt.bot .checker { margin-bottom: 1px; }
       .players-bar { gap: 5px; margin-bottom: 6px; }
@@ -749,10 +749,11 @@
         if (req) req.call(el).catch(() => {});
       } catch {}
     }
-    function getGuestSessionId() {
-      let sid = sessionStorage.getItem("t31_guest_sid");
+    function getGuestSessionId(forceNew = false) {
+      let sid = forceNew ? null : sessionStorage.getItem("t31_guest_sid");
       if (!sid) {
-        sid = "g_" + Math.random().toString(36).slice(2, 8) + "_" + String(Math.floor(1000 + Math.random() * 9000));
+        const code = String(Math.floor(1000 + Math.random() * 9000));
+        sid = "g_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6) + "_" + code;
         sessionStorage.setItem("t31_guest_sid", sid);
       }
       return sid;
@@ -1158,16 +1159,24 @@
         if (!snap.exists()) return null;
         const now = Date.now();
         const entries = Object.entries(snap.val() || {})
-          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && !item.isPrivate && (now - (item.ts || 0) <= 25000))
+          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && !item.isPrivate && (now - (item.ts || 0) <= 15000))
           .sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
 
         for (const [entryKey, item] of entries) {
+          const rSnap = await get(ref(db, `rooms/${item.roomId}`)).catch(() => null);
+          if (!rSnap || !rSnap.exists()) {
+            await remove(ref(db, `matchmaking/waiting/${entryKey}`)).catch(() => {});
+            continue;
+          }
+          const rVal = rSnap.val();
+          if (rVal.isPrivate || rVal.winner || rVal.leftBy || !rVal.players?.p1 || rVal.players?.p2) {
+            await remove(ref(db, `matchmaking/waiting/${entryKey}`)).catch(() => {});
+            continue;
+          }
           let claimed = null;
-          const roomSnap = await get(ref(db, `rooms/${item.roomId}/isPrivate`)).catch(() => null);
-          if (roomSnap && roomSnap.exists() && roomSnap.val() === true) continue;
           await runTransaction(ref(db, `matchmaking/waiting/${entryKey}`), (cur) => {
             if (!cur || cur.claimedBy || cur.isPrivate) return cur;
-            if (now - (cur.ts || 0) > 25000) return null;
+            if (Date.now() - (cur.ts || 0) > 15000) return null;
             claimed = cur.roomId;
             return null;
           });
@@ -1225,21 +1234,7 @@
       let targetRoom = invite || null;
       let restoredRole = "";
 
-      if (!invite) {
-        const saved = readSessionRoom();
-        if (saved && saved.key === playerObj.key) {
-          const sSnap = await get(ref(db, `rooms/${saved.roomId}`)).catch(() => null);
-          if (sSnap && sSnap.exists()) {
-            const sData = sSnap.val();
-            const mySlot = sData.players?.[saved.role];
-            const slotKey = mySlot?.key || sanitizeKey(mySlot?.name || "");
-            if (!sData.winner && slotKey === playerObj.key) {
-              targetRoom = saved.roomId;
-              restoredRole = saved.role;
-            }
-          }
-        }
-      }
+
 
       if (!targetRoom) {
         targetRoom = await findWaitingRoom(playerObj.key);
@@ -1290,6 +1285,14 @@
             roleAssigned = "p2";
             st.players = { ...(st.players || {}), p2: playerObj };
             st.status = "playing";
+            st.phase = "opening_roll";
+            st.openingDecided = false;
+            st.openingLocked = false;
+            st.openingRound = 1;
+            st.openingRoundRolls = {};
+            st.openingRoundDice = {};
+            st.openingRolls = { p1: null, p2: null };
+            st.openingDice = { p1: null, p2: null };
             if (!st.openingStartedAt) st.openingStartedAt = Date.now();
             return st;
           }
@@ -1376,11 +1379,44 @@
       const roomJoinedAt = Date.now();
       const triggerForfeitIfEnemyGone = async (p) => {
         if (!currentState || currentState.winner) return;
-        if (Date.now() - roomJoinedAt < 6000) return;
+        if (Date.now() - roomJoinedAt < 5000) return;
         const bothExist = Boolean(currentState.players?.p1 && currentState.players?.p2);
         if (!bothExist) return;
-        if (!p || p.ts === undefined) return;
-        // لا ننهي الجيم تلقائياً بسبب انقطاع/إخفاء الشاشة؛ الاعتماد على عداد الـ 25 ثانية و3 فرص ضائعة فقط
+        if (!p) return;
+        const isExplicitOffline = p.online === false && (Date.now() - (p.ts || 0) > 1500);
+        const isStale = p.ts && (Date.now() - Number(p.ts) > 14000);
+        if (!isExplicitOffline && !isStale) return;
+        const enemyRole = enemyOf(role);
+        const scores = { p1: Number(currentState.matchScores?.p1 || 0), p2: Number(currentState.matchScores?.p2 || 0) };
+        scores[role] = FORFEIT_POINTS;
+        const merged = {
+          ...currentState,
+          leftBy: enemyRole,
+          winner: role,
+          winReason: "forfeit",
+          noRematch: true,
+          rewardPoints: FORFEIT_POINTS,
+          phase: "finished",
+          status: "finished",
+          pieces: initialPieces(),
+          remainingDice: [],
+          matchScores: scores,
+          lastMove: `خروج الخصم — فوز ${currentState.players?.[role]?.name || role} بـ 31 نقطة`
+        };
+        currentState = merged;
+        render(merged);
+        await update(ref(db, `rooms/${rId}`), {
+          leftBy: enemyRole,
+          winner: role,
+          winReason: "forfeit",
+          noRematch: true,
+          rewardPoints: FORFEIT_POINTS,
+          phase: "finished",
+          status: "finished",
+          pieces: initialPieces(),
+          remainingDice: [],
+          matchScores: scores
+        }).catch(() => {});
         return;
         await runTransaction(ref(db, `rooms/${rId}`), (st) => {
           if (!st || st.winner || !st.players?.p1 || !st.players?.p2) return st;
@@ -2140,7 +2176,7 @@
       } else if (!p1 || !p2) {
         setStatus(`غرفة ${roomId} — في انتظار اللاعب الثاني`);
         rollBtn.disabled = true; strip?.classList.remove("my-turn");
-      } else if (st.phase === "opening_roll" || !st.openingDecided) {
+      } else if (!st.openingDecided) {
         const curRKey = `r${Number(st.openingRound || 1)}`;
         const opNode = st.opening?.[curRKey] || {};
         const r = {
@@ -2260,7 +2296,7 @@
       const leftByEnemy = Boolean(st.leftBy && myRole && st.leftBy !== myRole);
       const isMatchForfeit = Boolean(st.winner && (st.winReason === "forfeit" || st.noRematch)) || leftByEnemy || Number(st.matchScores?.p1 || 0) >= FORFEIT_POINTS || Number(st.matchScores?.p2 || 0) >= FORFEIT_POINTS;
       if (fBanner) {
-        const dismissed = Boolean(roomId && sessionStorage.getItem(`t31_ffb_dismissed_${roomId}`));
+        const dismissed = false;
         fBanner.classList.toggle("hidden", !isMatchForfeit || dismissed);
         if (isMatchForfeit && !dismissed) {
           const leaverRole = st.leftBy || (myRole ? enemyOf(myRole) : "p2");
@@ -2483,7 +2519,13 @@
           history.replaceState({}, "", url.toString());
         }
       } catch {}
-      clearSessionRoom(); if (currentState?.players?.[myRole]?.key) removeFromMatchQueue(currentState.players[myRole].key); roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
+      clearSessionRoom();
+      if (myAuthType === "guest") {
+        sessionStorage.removeItem("t31_guest_sid");
+        getGuestSessionId(true);
+      }
+      if (currentState?.players?.[myRole]?.key) removeFromMatchQueue(currentState.players[myRole].key);
+      roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
       localSelectedStep = null; localSelectedTurnId = -1;
       document.getElementById("photoUploadLabel")?.classList.add("hidden");
       document.getElementById("newMatchBtn")?.classList.add("hidden");
