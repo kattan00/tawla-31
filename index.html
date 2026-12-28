@@ -1008,6 +1008,28 @@
       document.getElementById("stkPopover")?.classList.add("hidden");
     }
     let leftByUnsub = null;
+    const appliedForfeitPenalties = new Set();
+    async function applyGoogleForfeitPenalty(playerObj, sigKey) {
+      if (!playerObj || playerObj.authType !== "google" || !playerObj.uid) return;
+      if (sigKey && appliedForfeitPenalties.has(sigKey)) return;
+      if (sigKey) appliedForfeitPenalties.add(sigKey);
+      try {
+        await runTransaction(ref(db, `players/google_${playerObj.uid}`), (cur) => {
+          const base = cur || {
+            name: playerObj.name,
+            email: playerObj.email || "",
+            xp: 0,
+            wins: 0,
+            losses: 0,
+            photo: playerObj.photo || GUEST_AVATAR
+          };
+          base.losses = (base.losses || 0) + 1;
+          base.xp = Math.max(0, (base.xp || 0) - 15);
+          return base;
+        });
+      } catch {}
+    }
+
     function watchRoomLeft(rId) {
       if (leftByUnsub) leftByUnsub();
       leftByUnsub = onValue(ref(db, `rooms/${rId}/leftBy`), (snap) => {
@@ -1015,6 +1037,7 @@
         const leaver = snap.val();
         if (leaver && leaver !== myRole && currentState) {
           const winRole = enemyOf(leaver);
+          applyGoogleForfeitPenalty(currentState.players?.[leaver], `${rId}:left:${leaver}`);
           const merged = {
             ...currentState,
             leftBy: leaver,
@@ -1039,6 +1062,7 @@
         if (!ev?.leftBy) return;
         if (myRole && ev.leftBy === myRole) return;
         const winRole = ev.winner || enemyOf(ev.leftBy);
+        applyGoogleForfeitPenalty(currentState?.players?.[ev.leftBy], `${rId}:mf:${ev.ts || ev.leftBy}`);
         const merged = {
           ...(currentState || createFreshState("finished")),
           leftBy: ev.leftBy,
@@ -1310,7 +1334,16 @@
       if (roomUnsub) roomUnsub();
       roomUnsub = onValue(ref(db, `rooms/${roomId}`), (snap) => {
         if (!snap.exists()) return;
-        currentState = snap.val();
+        const nextState = snap.val();
+        if (
+          currentState &&
+          currentState.phase === "move" &&
+          (currentState.rollSeq || 0) > (nextState.rollSeq || 0) &&
+          (currentState.turnId || 0) === (nextState.turnId || 0)
+        ) {
+          return;
+        }
+        currentState = nextState;
         render(currentState);
       });
     }
@@ -1961,29 +1994,39 @@
       render(currentState);
     };
 
+    let timerBusy = false;
+    let lastTimeoutTurnId = -1;
     async function checkTimerTimeout() {
-      if (!roomId || !myRole || !currentState || currentState.winner || !currentState.turnStartedAt) return;
-      if (Date.now() - currentState.turnStartedAt < TURN_SECONDS * 1000) return;
-      await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-        if (!st || st.winner || !st.turnStartedAt || st.phase === "opening_roll" || !st.openingDecided || !st.openingLocked) return st;
-        if (Date.now() - st.turnStartedAt < TURN_SECONDS * 1000) return st;
-        const activeRole = st.turn;
-        const missed = { ...(st.missedTurns || { p1: 0, p2: 0 }) };
-        missed[activeRole] = (missed[activeRole] || 0) + 1;
-        st.missedTurns = missed;
-        // لا يُنهى الجيم تلقائياً بسبب انتهاء الوقت أو مكالمة هاتفية؛ يُدار الدور تلقائياً فقط
-        if (st.phase === "roll") {
-          rollIntoState(st, activeRole);
-          // لا نُنقل الدور للخصم هنا — نترك الزهر ظاهراً ليحركه اللاعب أو يُنقل تلقائياً في المهلة التالية
-          if (st.phase === "move") {
-            const pName = st.players?.[activeRole]?.name || activeRole;
-            st.lastMove = `انتهت المهلة — رمى الكمبيوتر الزهر نيابة عن ${pName} (${(st.dice || []).join(", ")})`;
+      if (timerBusy || !roomId || !myRole || !currentState || currentState.winner || !currentState.turnStartedAt) return;
+      if (currentState.phase === "move" && Array.isArray(currentState.remainingDice) && currentState.remainingDice.length > 0) return;
+      if (Date.now() - currentState.turnStartedAt < (TURN_SECONDS + 2) * 1000) return;
+      const expectedTurnId = currentState.turnId || 0;
+      if (lastTimeoutTurnId === expectedTurnId) return;
+      timerBusy = true;
+      try {
+        await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
+          if (!st || st.winner || !st.turnStartedAt || st.phase === "opening_roll" || !st.openingDecided || !st.openingLocked) return st;
+          if ((st.turnId || 0) !== expectedTurnId) return st;
+          if (Date.now() - st.turnStartedAt < (TURN_SECONDS + 2) * 1000) return st;
+          const activeRole = st.turn;
+          const missed = { ...(st.missedTurns || { p1: 0, p2: 0 }) };
+          missed[activeRole] = (missed[activeRole] || 0) + 1;
+          st.missedTurns = missed;
+          if (st.phase === "roll") {
+            rollIntoState(st, activeRole);
+            if (st.phase === "move") {
+              const pName = st.players?.[activeRole]?.name || activeRole;
+              st.lastMove = `انتهت المهلة — رمى الكمبيوتر الزهر نيابة عن ${pName} (${(st.dice || []).join(", ")})`;
+            }
+          } else if (st.phase === "move" && (!Array.isArray(st.remainingDice) || st.remainingDice.length === 0)) {
+            applyAutoRandomMove(st, activeRole);
           }
-        } else if (st.phase === "move") {
-          applyAutoRandomMove(st, activeRole);
-        }
-        return st;
-      });
+          return st;
+        });
+        lastTimeoutTurnId = expectedTurnId;
+      } finally {
+        timerBusy = false;
+      }
     }
 
     function renderHalf(id, pts, isTop, st) {
@@ -2423,6 +2466,7 @@
           matchScores: nextScores,
           lastMove: `انسحب ${leaverName} بالضغط على (جيم جديد)`
         }).catch(() => {});
+        await applyGoogleForfeitPenalty(currentState?.players?.[myRole], `${roomId}:self:${myRole}`);
         await set(ref(db, `rooms/${roomId}/events/matchForfeit`), {
           leftBy: myRole,
           winner: enemyRole,
