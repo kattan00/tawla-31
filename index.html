@@ -1519,19 +1519,14 @@
         if (!st.openingStartedAt && roomId && myRole === "p1") {
           update(ref(db, `rooms/${roomId}`), { openingStartedAt: Date.now() }).catch(() => {});
         }
-          const od = st.openingDice || {};
-          const lastActor = st.openingLastActor;
-          const odActor = lastActor ? od[lastActor] : null;
-          const odMine = myRole ? od[myRole] : null;
-          const odOther = myRole ? od[enemyOf(myRole)] : null;
-          if (Array.isArray(odActor) && odActor.length === 2) {
-            toShow = odActor;
-          } else if (Array.isArray(odMine) && odMine.length === 2) {
+          const curRK = `r${Number(st.openingRound || 1)}`;
+          const opNode = st.opening?.[curRK] || {};
+          const odMine = myRole ? (opNode[myRole]?.dice || st.openingDice?.[myRole]) : null;
+          const odOther = myRole ? (opNode[enemyOf(myRole)]?.dice || st.openingDice?.[enemyOf(myRole)]) : null;
+          if (Array.isArray(odMine) && odMine.length === 2) {
             toShow = odMine;
           } else if (Array.isArray(odOther) && odOther.length === 2) {
             toShow = odOther;
-          } else if (Array.isArray(st.dice) && st.dice.length === 2 && (st.openingSeq || 0) > 0) {
-            toShow = st.dice;
           }
         } else if (st.phase === "roll") {
           const or = st.openingResult;
