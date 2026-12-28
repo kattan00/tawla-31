@@ -22,15 +22,47 @@
       box-shadow: 0 14px 36px rgba(0,0,0,.45);
     }
     .box:fullscreen, .box:-webkit-full-screen {
-      max-width: 520px;
-      width: min(520px, 96vw);
+      max-width: 480px;
+      width: min(480px, 96vw);
       height: auto;
-      max-height: 96dvh;
+      max-height: 98dvh;
       margin: auto;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       border-radius: 16px;
-      padding: 12px 14px 20px;
+      padding: 10px 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .box:fullscreen .dev-footer,
+    .box:-webkit-full-screen .dev-footer,
+    .box:fullscreen .pip-box,
+    .box:-webkit-full-screen .pip-box,
+    .box:fullscreen h2,
+    .box:-webkit-full-screen h2,
+    .box:fullscreen #inviteBtn,
+    .box:-webkit-full-screen #inviteBtn,
+    .box:fullscreen #soundBtn,
+    .box:-webkit-full-screen #soundBtn,
+    .box:fullscreen #newMatchBtn,
+    .box:-webkit-full-screen #newMatchBtn,
+    .box:fullscreen #photoUploadLabel,
+    .box:-webkit-full-screen #photoUploadLabel {
+      display: none !important;
+    }
+    .box:fullscreen .board-inner,
+    .box:-webkit-full-screen .board-inner {
+      height: min(62dvh, 460px);
+      min-height: 360px;
+      max-height: 460px;
+    }
+    .box:fullscreen .checker,
+    .box:-webkit-full-screen .checker {
+      width: 26px; min-width: 26px; max-width: 26px;
+      height: 26px; min-height: 26px; max-height: 26px;
+      flex: 0 0 26px;
     }
     body:has(.box:fullscreen), body:has(.box:-webkit-full-screen) {
       display: flex;
@@ -38,7 +70,7 @@
       justify-content: center;
       min-height: 100dvh;
       background: #020617;
-      padding: 10px;
+      padding: 6px;
     }
     h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
     .game-icon {
@@ -1061,28 +1093,18 @@
         if (c.ts && (Date.now() - Number(c.ts) > 7000)) return;
 
         const who = c.from === myRole ? "أنت" : (c.sender || "الخصم");
-        const diceInfoEl = document.getElementById("diceInfo");
-        if (diceInfoEl) diceInfoEl.classList.add("hidden");
-        bToast.classList.remove("hidden", "sticker-mode");
-        void bToast.offsetWidth;
-        if (c.isSticker) {
-          bToast.classList.add("sticker-mode");
-          bToast.innerHTML = `<span style="font-size:11px;color:#422006;">${who}:</span><span class="sticker-glyph">${c.text}</span>`;
-        } else {
-          bToast.innerHTML = `<span style="font-size:11px;color:#422006;">${who}:</span><span>${c.text}</span>`;
-        }
+        bToast.classList.add("hidden");
         const bubbleId = c.from === "p1" ? "p1Bubble" : (c.from === "p2" ? "p2Bubble" : "");
         const bubbleEl = bubbleId ? document.getElementById(bubbleId) : null;
         if (bubbleEl) {
           bubbleEl.textContent = c.text;
+          bubbleEl.style.fontSize = c.isSticker ? "22px" : "11.5px";
+          bubbleEl.style.padding = c.isSticker ? "2px 10px" : "3px 9px";
           bubbleEl.classList.remove("hidden");
         }
         clearTimeout(boardToastTimer);
         boardToastTimer = setTimeout(() => {
-          bToast.classList.add("hidden");
-          bToast.classList.remove("sticker-mode");
           if (bubbleEl) bubbleEl.classList.add("hidden");
-          if (diceInfoEl) diceInfoEl.classList.remove("hidden");
         }, 5000);
       });
     }
@@ -1657,10 +1679,26 @@
         const rollBtn = document.getElementById("rollBtn");
         rollBtn.disabled = true;
         const expectedRound = currentState.openingRound || 1;
-        const pair = rollPairFair();
+        const roundKey = `r${expectedRound}`;
+        const enemyRole = enemyOf(myRole);
+        let pair = rollPairFair();
+        // اقرأ رمية الخصم أولاً لمنع أي تعادل من الأساس قبل الكتابة
+        try {
+          const oppSnap = await get(ref(db, `rooms/${roomId}/opening/${roundKey}/${enemyRole}`));
+          if (oppSnap.exists()) {
+            const oppSum = Number(oppSnap.val()?.sum);
+            let guard = 0;
+            while ((pair[0] + pair[1]) === oppSum && guard < 30) {
+              pair = rollPairFair();
+              guard++;
+            }
+            if ((pair[0] + pair[1]) === oppSum) {
+              pair = oppSum === 12 ? [5, 6] : [pair[0], (pair[1] % 6) + 1];
+            }
+          }
+        } catch {}
         const mySum = pair[0] + pair[1];
         try {
-          const roundKey = `r${expectedRound}`;
           // Step 1: Write this player's own opening roll to an isolated node (avoids cross-player transaction aborts)
           await set(ref(db, `rooms/${roomId}/opening/${roundKey}/${myRole}`), {
             dice: [pair[0], pair[1]],
@@ -1933,24 +1971,7 @@
         const missed = { ...(st.missedTurns || { p1: 0, p2: 0 }) };
         missed[activeRole] = (missed[activeRole] || 0) + 1;
         st.missedTurns = missed;
-        // Do not auto-forfeit match on 25s timer expiry; just rotate turn cleanly
-        if (missed[activeRole] >= MAX_MISSED_TURNS) {
-          const winnerRole = enemyOf(activeRole);
-          const scores = { p1: Number(st.matchScores?.p1 || 0), p2: Number(st.matchScores?.p2 || 0) };
-          scores[winnerRole] = FORFEIT_POINTS;
-          st.matchScores = scores;
-          st.pieces = initialPieces();
-          st.remainingDice = [];
-          st.noRematch = true;
-          st.rematch = { status: "disabled", requester: null, responder: null };
-          st.winner = winnerRole;
-          st.winReason = "forfeit";
-          st.rewardPoints = FORFEIT_POINTS;
-          st.phase = "finished";
-          st.status = "finished";
-          st.lastMove = `تم استبعاد ${st.players?.[activeRole]?.name || activeRole} بعد 3 أدوار متتالية بدون لعب`;
-          return st;
-        }
+        // لا يُنهى الجيم تلقائياً بسبب انتهاء الوقت أو مكالمة هاتفية؛ يُدار الدور تلقائياً فقط
         if (st.phase === "roll") {
           rollIntoState(st, activeRole);
           // لا نُنقل الدور للخصم هنا — نترك الزهر ظاهراً ليحركه اللاعب أو يُنقل تلقائياً في المهلة التالية
