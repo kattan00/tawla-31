@@ -1596,6 +1596,16 @@
       return p;
     };
 
+
+    function resolveOpeningLocal(sum1, sum2) {
+      const s1 = Number(sum1);
+      const s2 = Number(sum2);
+      if (Number.isNaN(s1) || Number.isNaN(s2)) return { status: "waiting", starter: null, diff: 0 };
+      const diff = s1 - s2;
+      if (diff === 0) return { status: "tie", starter: null, diff: 0 };
+      return { status: "decided", starter: diff > 0 ? "p1" : "p2", diff };
+    }
+
     function isBlocked(st, role, pointId) {
       const enemy = enemyOf(role);
       return (st.pieces?.[enemy] || []).some((s) => stepToPoint(enemy, s) === pointId);
@@ -1854,34 +1864,18 @@
               Array.isArray(d1) && d1.length === 2 &&
               Array.isArray(d2) && d2.length === 2
             );
-            // قاعدة منع التساوي الحتمية: إذا تساوى المجموعان يُمنع الثاني ويُختار زوج مختلف تماماً
-            if (bothPresent && sum1 === sum2) {
-              const forbiddenSum = myRole === "p2" ? sum1 : sum2;
-              const altPair = distinctPairForSum(forbiddenSum, myRole === "p2" ? d1 : d2);
-              const altSum = altPair[0] + altPair[1];
-              if (myRole === "p2") {
-                sum2 = altSum;
-                d2 = altPair;
-              } else {
-                sum1 = altSum;
-                d1 = altPair;
-              }
-              st.openingRoundRolls = { ...(st.openingRoundRolls || {}), [curRK]: { p1: sum1, p2: sum2 } };
-              st.openingRoundDice = { ...(st.openingRoundDice || {}), [curRK]: { p1: d1, p2: d2 } };
-              st.openingRolls = { p1: sum1, p2: sum2 };
-              st.openingDice = { p1: d1, p2: d2 };
-              st.dice = altPair;
-              st.lastDice = altPair;
-            }
-            if (false) {
+            const localRes = bothPresent ? resolveOpeningLocal(sum1, sum2) : { status: "waiting", starter: null, diff: 0 };
+            if (localRes.status === "tie") {
               st.lastTie = { p1: sum1, p2: sum2, round: curRound };
               st.openingRound = curRound + 1;
               st.openingDecided = false;
               st.openingLocked = false;
+              st.openingRolls = { p1: null, p2: null };
+              st.openingDice = { p1: null, p2: null };
               st.phase = "opening_roll";
-              st.lastMove = `تعادل في القرعة (${sum1} = ${sum2}) — ارميا الجولة ${st.openingRound} من جديد`;
-            } else if (bothPresent && sum1 !== sum2) {
-              const starter = sum1 > sum2 ? "p1" : "p2";
+              st.lastMove = `تعادل في القرعة (${sum1} = ${sum2}) — أُعيد تنشيط زر رمي القرعة للجولة ${st.openingRound}`;
+            } else if (localRes.status === "decided") {
+              const starter = localRes.starter;
               st.lastTie = null;
               st.openingDecided = true;
               st.openingLocked = true;
