@@ -54,9 +54,46 @@
     }
     .box:fullscreen .board-inner,
     .box:-webkit-full-screen .board-inner {
-      height: min(62dvh, 460px);
-      min-height: 360px;
-      max-height: 460px;
+      height: min(56dvh, 390px);
+      min-height: 320px;
+      max-height: 390px;
+    }
+    @media (min-width: 768px) {
+      .box:fullscreen, .box:-webkit-full-screen {
+        max-width: 540px;
+        width: 540px;
+        padding: 10px 14px 12px;
+      }
+      .box:fullscreen .board-inner,
+      .box:-webkit-full-screen .board-inner {
+        height: 350px;
+        min-height: 350px;
+        max-height: 350px;
+      }
+      .box:fullscreen .checker,
+      .box:-webkit-full-screen .checker {
+        width: 28px; min-width: 28px; max-width: 28px;
+        height: 28px; min-height: 28px; max-height: 28px;
+        flex: 0 0 28px;
+      }
+    }
+    .tasbeeh-bar {
+      display: none;
+      text-align: center;
+      margin-top: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      color: #fde68a;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      transition: opacity 0.45s ease;
+    }
+    .box:fullscreen .tasbeeh-bar,
+    .box:-webkit-full-screen .tasbeeh-bar {
+      display: block;
     }
     .box:fullscreen .checker,
     .box:-webkit-full-screen .checker {
@@ -554,14 +591,15 @@
     </div>
 
 
+    <div id="tasbeehBar" class="tasbeeh-bar">سبحان الله وبحمده، سبحان الله العظيم</div>
+
     <div class="dev-footer">
-      
+      <div>تصميم وتطوير: أحمد القطان</div>
       <div id="visitorBar" class="visitor-bar" style="justify-content:center;margin-top:6px;margin-bottom:0;">
         <span class="v-pill"><span class="v-dot"></span> الآن: <strong id="onlineNowCount" style="color:#4ade80;">1</strong></span>
         <span class="v-pill">آخر 24 ساعة: <strong id="active24hCount" style="color:#fbbf24;">1</strong></span>
       </div>
     </div>
-    <div>تصميم وتطوير: أحمد القطان</div>
   </div>
 
   <script type="module">
@@ -2893,6 +2931,30 @@
     window.addEventListener("resize", lockPortraitMode);
     window.addEventListener("orientationchange", lockPortraitMode);
     render(createFreshState("waiting"));
+    (function initTasbeeh() {
+      const bar = document.getElementById("tasbeehBar");
+      if (!bar) return;
+      const list = [
+        "سبحان الله وبحمده، سبحان الله العظيم",
+        "الحمد لله حمداً كثيراً طيباً مباركاً فيه",
+        "لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير",
+        "الله أكبر كبيراً، والحمد لله كثيراً",
+        "أستغفر الله العظيم وأتوب إليه",
+        "لا حول ولا قوة إلا بالله العلي العظيم",
+        "الَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ"
+        "اسُبُّوحٌ قُدُّوسٌ، رَبُّ الْمَلَائِكَةِ وَالرُّوحِ"
+      ];
+      let idx = 0;
+      setInterval(() => {
+        bar.style.opacity = "0";
+        setTimeout(() => {
+          idx = (idx + 1) % list.length;
+          bar.textContent = list[idx];
+          bar.style.opacity = "1";
+        }, 450);
+      }, 35000);
+    })();
+
     lockPortraitMode();
   </script>
 </body>
