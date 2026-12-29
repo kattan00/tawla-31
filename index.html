@@ -84,29 +84,29 @@
     }
     @media (min-width: 768px) {
       .box:fullscreen, .box:-webkit-full-screen {
-        max-width: 470px !important;
-        width: 470px !important;
+        max-width: 540px !important;
+        width: min(540px, 94vw) !important;
         margin: auto !important;
-        padding: 10px 12px 12px;
+        padding: 12px 14px 14px;
         align-self: center;
       }
       .box:fullscreen .board-frame,
       .box:-webkit-full-screen .board-frame {
         width: 100%;
-        max-width: 446px;
+        max-width: 512px;
         margin: 0 auto;
       }
       .box:fullscreen .board-inner,
       .box:-webkit-full-screen .board-inner {
-        height: 315px !important;
-        min-height: 315px !important;
-        max-height: 315px !important;
+        height: 420px !important;
+        min-height: 420px !important;
+        max-height: 420px !important;
       }
       .box:fullscreen .checker,
       .box:-webkit-full-screen .checker {
-        width: 26px !important; min-width: 26px !important; max-width: 26px !important;
-        height: 26px !important; min-height: 26px !important; max-height: 26px !important;
-        flex: 0 0 26px !important;
+        width: 32px !important; min-width: 32px !important; max-width: 32px !important;
+        height: 32px !important; min-height: 32px !important; max-height: 32px !important;
+        flex: 0 0 32px !important;
       }
     }
     .tasbeeh-bar {
@@ -1370,7 +1370,7 @@
         if (!snap.exists()) return null;
         const now = Date.now();
         const entries = Object.entries(snap.val() || {})
-          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && !item.isPrivate && (now - (item.ts || 0) <= 15000))
+          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && !item.isPrivate && (now - (item.ts || 0) <= 10 * 60 * 1000))
           .sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
 
         for (const [entryKey, item] of entries) {
@@ -1387,7 +1387,7 @@
           let claimed = null;
           await runTransaction(ref(db, `matchmaking/waiting/${entryKey}`), (cur) => {
             if (!cur || cur.claimedBy || cur.isPrivate) return cur;
-            if (Date.now() - (cur.ts || 0) > 15000) return null;
+            if (Date.now() - (cur.ts || 0) > 10 * 60 * 1000) return null;
             claimed = cur.roomId;
             return null;
           });
@@ -1399,11 +1399,81 @@
       }
     }
 
+    const WAITING_MAX_MS = 10 * 60 * 1000;
+    let waitingStartedAt = 0;
+    let waitingHeartbeatTimer = null;
+    let waitingExpireTimer = null;
+
+    function clearWaitingTimers() {
+      if (waitingHeartbeatTimer) { clearInterval(waitingHeartbeatTimer); waitingHeartbeatTimer = null; }
+      if (waitingExpireTimer) { clearTimeout(waitingExpireTimer); waitingExpireTimer = null; }
+      waitingStartedAt = 0;
+    }
+
+    async function expireWaitingSession(rId, myKey) {
+      clearWaitingTimers();
+      if (myKey) await removeFromMatchQueue(myKey);
+      if (rId) {
+        try {
+          const rSnap = await get(ref(db, `rooms/${rId}`));
+          if (rSnap.exists()) {
+            const rv = rSnap.val();
+            if (!rv.players?.p2 && rv.status === "waiting") {
+              await remove(ref(db, `rooms/${rId}`)).catch(() => {});
+            }
+          }
+        } catch {}
+      }
+      clearInterval(heartbeatTimer);
+      if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+      if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+      if (leftByUnsub) { leftByUnsub(); leftByUnsub = null; }
+      if (enemyPresenceUnsub) { enemyPresenceUnsub(); enemyPresenceUnsub = null; }
+      clearSessionRoom();
+      roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
+      localSelectedStep = null; localSelectedTurnId = -1;
+      document.getElementById("newMatchBtn")?.classList.add("hidden");
+      document.getElementById("chatBox")?.classList.add("hidden");
+      document.getElementById("boardForfeitBanner")?.classList.add("hidden");
+      document.getElementById("roundBanner")?.classList.add("hidden");
+      updateGoogleLobbyButton();
+      document.getElementById("lobbyPanel")?.classList.remove("hidden");
+      const msg = "لم يكن هناك لاعبون في الوقت الحالي، من فضلك أعد تسجيل الدخول من جديد";
+      const stEl = document.getElementById("statusText");
+      if (stEl) stEl.textContent = msg;
+      const logEl = document.getElementById("log");
+      if (logEl) logEl.textContent = msg;
+      const fBanner = document.getElementById("boardForfeitBanner");
+      const fTitle = document.getElementById("ffbTitle");
+      const fSub = document.getElementById("ffbSub");
+      if (fBanner && fTitle && fSub) {
+        fTitle.textContent = "انتهت مدة الانتظار (10 دقائق)";
+        fSub.textContent = msg;
+        fBanner.classList.remove("hidden");
+      }
+    }
+
     async function publishToMatchQueue(rId, myKey) {
       if (!rId || !myKey) return;
+      clearWaitingTimers();
+      waitingStartedAt = Date.now();
       const qRef = ref(db, `matchmaking/waiting/${myKey}`);
-      await set(qRef, { roomId: rId, key: myKey, ts: Date.now() }).catch(() => {});
+      const pingQueue = async () => {
+        if (!roomId || roomId !== rId || currentState?.players?.p2) {
+          clearWaitingTimers();
+          return;
+        }
+        const elapsed = Date.now() - waitingStartedAt;
+        if (elapsed >= WAITING_MAX_MS) {
+          await expireWaitingSession(rId, myKey);
+          return;
+        }
+        await set(qRef, { roomId: rId, key: myKey, startedAt: waitingStartedAt, ts: Date.now() }).catch(() => {});
+      };
+      await pingQueue();
       onDisconnect(qRef).remove().catch(() => {});
+      waitingHeartbeatTimer = setInterval(pingQueue, 10000);
+      waitingExpireTimer = setTimeout(() => { expireWaitingSession(rId, myKey); }, WAITING_MAX_MS);
     }
 
     async function removeFromMatchQueue(myKey) {
@@ -1525,7 +1595,7 @@
         if (myRole === "p2") {
           const hostSnap = await get(ref(db, `rooms/${targetRoom}/players/p1`)).catch(() => null);
           const hostKey = hostSnap?.exists() ? (hostSnap.val()?.key || sanitizeKey(hostSnap.val()?.name || "")) : "";
-          if (hostKey) await removeFromMatchQueue(hostKey);
+          if (hostKey) { clearWaitingTimers(); await removeFromMatchQueue(hostKey); }
         }
       }
 
@@ -2412,7 +2482,7 @@
     function render(st) {
       const p1 = st.players?.p1 || null;
       let p2 = st.players?.p2 || null;
-      if (p1 && p2) {
+      if (p1 && p2) { clearWaitingTimers();
         const k1 = p1.key || sanitizeKey(p1.name || "");
         const k2 = p2.key || sanitizeKey(p2.name || "");
         if (k1 && k2 && k1 === k2) p2 = null;
@@ -2829,7 +2899,7 @@
         sessionStorage.removeItem("t31_guest_sid");
         getGuestSessionId(true);
       }
-      if (currentState?.players?.[myRole]?.key) removeFromMatchQueue(currentState.players[myRole].key);
+      clearWaitingTimers(); if (currentState?.players?.[myRole]?.key) removeFromMatchQueue(currentState.players[myRole].key);
       roomId = ""; myRole = ""; currentState = null; xpAwarded = false; lastRollSeq = 0; lastOpeningSig = ""; lastTurnAlert = "";
       localSelectedStep = null; localSelectedTurnId = -1;
       const keepGoogleSession = (myAuthType === "google" && (auth.currentUser || getSavedGoogleProfile()));
