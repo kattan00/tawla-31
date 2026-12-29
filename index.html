@@ -60,21 +60,29 @@
     }
     @media (min-width: 768px) {
       .box:fullscreen, .box:-webkit-full-screen {
-        max-width: 540px;
-        width: 540px;
-        padding: 10px 14px 12px;
+        max-width: 470px !important;
+        width: 470px !important;
+        margin: auto !important;
+        padding: 10px 12px 12px;
+        align-self: center;
+      }
+      .box:fullscreen .board-frame,
+      .box:-webkit-full-screen .board-frame {
+        width: 100%;
+        max-width: 446px;
+        margin: 0 auto;
       }
       .box:fullscreen .board-inner,
       .box:-webkit-full-screen .board-inner {
-        height: 350px;
-        min-height: 350px;
-        max-height: 350px;
+        height: 315px !important;
+        min-height: 315px !important;
+        max-height: 315px !important;
       }
       .box:fullscreen .checker,
       .box:-webkit-full-screen .checker {
-        width: 28px; min-width: 28px; max-width: 28px;
-        height: 28px; min-height: 28px; max-height: 28px;
-        flex: 0 0 28px;
+        width: 26px !important; min-width: 26px !important; max-width: 26px !important;
+        height: 26px !important; min-height: 26px !important; max-height: 26px !important;
+        flex: 0 0 26px !important;
       }
     }
     .tasbeeh-bar {
@@ -2787,81 +2795,6 @@
       };
       resetPlayerCard("p1");
       resetPlayerCard("p2");
-  
-    // Site-wide visitor counter (Online Now + Rolling 24h) using Firebase RTDB
-    (function initVisitorCounter() {
-      const DAY_MS = 24 * 60 * 60 * 1000;
-      const ONLINE_WINDOW_MS = 90 * 1000;
-      let vid = "";
-      try {
-        vid = localStorage.getItem("t31_visitor_id") || "";
-        if (!vid) {
-          vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
-          localStorage.setItem("t31_visitor_id", vid);
-        }
-      } catch {
-        vid = "v_tmp_" + Math.random().toString(36).slice(2, 8);
-      }
-      const key = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
-      const presRef = ref(db, `site_stats/online/${key}`);
-      const seenRef = ref(db, `site_stats/seen24h/${key}`);
-
-      const ping = () => {
-        const now = Date.now();
-        const activeKey = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
-        const pRef = ref(db, `site_stats/online/${activeKey}`);
-        const sRef = ref(db, `site_stats/seen24h/${activeKey}`);
-        set(pRef, { online: true, ts: now }).catch(() => {});
-        onDisconnect(pRef).remove().catch(() => {});
-        set(sRef, { ts: now }).catch(() => {});
-      };
-      ping();
-      setInterval(ping, 25000);
-      window.addEventListener("pagehide", () => {
-        const activeKey = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
-        remove(ref(db, `site_stats/online/${activeKey}`)).catch(() => {});
-      });
-
-      onValue(ref(db, "site_stats/online"), (snap) => {
-        const now = Date.now();
-        let count = 0;
-        if (snap.exists()) {
-          const val = snap.val() || {};
-          Object.values(val).forEach((item) => {
-            if (item && item.online !== false && (now - Number(item.ts || 0)) <= ONLINE_WINDOW_MS) {
-              count += 1;
-            }
-          });
-        }
-        const el = document.getElementById("onlineNowCount");
-        if (el) el.textContent = String(Math.max(1, count));
-      });
-
-      onValue(ref(db, "site_stats/seen24h"), (snap) => {
-        const now = Date.now();
-        let count = 0;
-        if (snap.exists()) {
-          const val = snap.val() || {};
-          const staleKeys = [];
-          Object.entries(val).forEach(([k, item]) => {
-            const ts = Number(item?.ts || 0);
-            if (ts && (now - ts) <= DAY_MS) {
-              count += 1;
-            } else {
-              staleKeys.push(k);
-            }
-          });
-          // Light cleanup of expired entries (>24h)
-          staleKeys.slice(0, 10).forEach((k) => {
-            remove(ref(db, `site_stats/seen24h/${k}`)).catch(() => {});
-          });
-        }
-        const el = document.getElementById("active24hCount");
-        if (el) el.textContent = String(Math.max(1, count));
-      });
-    })();
-
-    render(createFreshState("waiting"));
       updateGoogleLobbyButton();
       if (keepGoogleSession) {
         await window.loginWithGoogle();
@@ -2941,20 +2874,74 @@
         "الله أكبر كبيراً، والحمد لله كثيراً",
         "أستغفر الله العظيم وأتوب إليه",
         "لا حول ولا قوة إلا بالله العلي العظيم",
-        "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ "
+        "اللهم صلِّ وسلِّم على نبينا محمد"
       ];
       let idx = 0;
-      setInterval(() => {
+      const rotateTasbeeh = () => {
         bar.style.opacity = "0";
         setTimeout(() => {
           idx = (idx + 1) % list.length;
           bar.textContent = list[idx];
           bar.style.opacity = "1";
         }, 450);
-      }, 35000);
+      };
+      window.rotateTasbeehOnEvent = rotateTasbeeh;
+      setInterval(rotateTasbeeh, 30000);
     })();
 
-    lockPortraitMode();
+    // Site-wide visitor counter (Online Now + Rolling 24h) using Firebase RTDB
+    (function initVisitorCounter() {
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const ONLINE_WINDOW_MS = 90 * 1000;
+      let vid = "";
+      try {
+        vid = localStorage.getItem("t31_visitor_id") || "";
+        if (!vid) {
+          vid = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+          localStorage.setItem("t31_visitor_id", vid);
+        }
+      } catch {
+        vid = "v_tmp_" + Math.random().toString(36).slice(2, 8);
+      }
+      const ping = () => {
+        const now = Date.now();
+        const activeKey = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
+        const pRef = ref(db, `site_stats/online/${activeKey}`);
+        const sRef = ref(db, `site_stats/seen24h/${activeKey}`);
+        set(pRef, { online: true, ts: now }).catch(() => {});
+        onDisconnect(pRef).remove().catch(() => {});
+        set(sRef, { ts: now }).catch(() => {});
+      };
+      ping();
+      setInterval(ping, 25000);
+      window.addEventListener("pagehide", () => {
+        const activeKey = (myAuthType === "google" && myGoogleUid) ? `g_${myGoogleUid}` : vid;
+        remove(ref(db, `site_stats/online/${activeKey}`)).catch(() => {});
+      });
+      onValue(ref(db, "site_stats/online"), (snap) => {
+        const now = Date.now();
+        let count = 0;
+        if (snap.exists()) {
+          Object.values(snap.val() || {}).forEach((item) => {
+            if (item && item.online !== false && (now - Number(item.ts || 0)) <= ONLINE_WINDOW_MS) count += 1;
+          });
+        }
+        const el = document.getElementById("onlineNowCount");
+        if (el) el.textContent = String(Math.max(1, count));
+      });
+      onValue(ref(db, "site_stats/seen24h"), (snap) => {
+        const now = Date.now();
+        let count = 0;
+        if (snap.exists()) {
+          Object.values(snap.val() || {}).forEach((item) => {
+            if (item?.ts && (now - Number(item.ts)) <= DAY_MS) count += 1;
+          });
+        }
+        const el = document.getElementById("active24hCount");
+        if (el) el.textContent = String(Math.max(1, count));
+      });
+    })();
+        lockPortraitMode();
   </script>
 </body>
 </html>
