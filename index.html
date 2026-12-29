@@ -83,54 +83,40 @@
       }
     }
     @media (min-width: 768px) {
-      .box:fullscreen,
-      .box:-webkit-full-screen,
-      .box:-moz-full-screen,
-      .box:full-screen {
-        width: min(820px, 95vw) !important;
-        max-width: min(820px, 95vw) !important;
-        min-height: 92dvh !important;
+      .box:fullscreen, .box:-webkit-full-screen {
+        max-width: min(760px, 94vw) !important;
+        width: min(760px, 94vw) !important;
         margin: auto !important;
-        padding: 16px 20px 18px !important;
-        align-self: center !important;
+        padding: 14px 18px 16px;
+        align-self: center;
       }
       .box:fullscreen .board-frame,
-      .box:-webkit-full-screen .board-frame,
-      .box:-moz-full-screen .board-frame,
-      .box:full-screen .board-frame {
-        width: 100% !important;
-        max-width: 780px !important;
-        margin: 0 auto !important;
+      .box:-webkit-full-screen .board-frame {
+        width: 100%;
+        max-width: 720px;
+        margin: 0 auto;
       }
       .box:fullscreen .board-inner,
-      .box:-webkit-full-screen .board-inner,
-      .box:-moz-full-screen .board-inner,
-      .box:full-screen .board-inner {
-        height: min(68dvh, 560px) !important;
-        min-height: 440px !important;
-        max-height: 560px !important;
+      .box:-webkit-full-screen .board-inner {
+        height: min(68dvh, 540px) !important;
+        min-height: min(56dvh, 420px) !important;
+        max-height: 540px !important;
       }
       .box:fullscreen .checker,
-      .box:-webkit-full-screen .checker,
-      .box:-moz-full-screen .checker,
-      .box:full-screen .checker {
-        width: 40px !important; min-width: 40px !important; max-width: 40px !important;
-        height: 40px !important; min-height: 40px !important; max-height: 40px !important;
-        flex: 0 0 40px !important;
-        font-size: 12.5px !important;
+      .box:-webkit-full-screen .checker {
+        width: 38px !important; min-width: 38px !important; max-width: 38px !important;
+        height: 38px !important; min-height: 38px !important; max-height: 38px !important;
+        flex: 0 0 38px !important;
+        font-size: 12px !important;
       }
       .box:fullscreen .stack .checker + .checker,
-      .box:-webkit-full-screen .stack .checker + .checker,
-      .box:-moz-full-screen .stack .checker + .checker,
-      .box:full-screen .stack .checker + .checker {
-        margin-top: -12px !important;
+      .box:-webkit-full-screen .stack .checker + .checker {
+        margin-top: -11px !important;
       }
       .box:fullscreen .pt.bot .stack .checker + .checker,
-      .box:-webkit-full-screen .pt.bot .stack .checker + .checker,
-      .box:-moz-full-screen .pt.bot .stack .checker + .checker,
-      .box:full-screen .pt.bot .stack .checker + .checker {
+      .box:-webkit-full-screen .pt.bot .stack .checker + .checker {
         margin-top: 0 !important;
-        margin-bottom: -12px !important;
+        margin-bottom: -11px !important;
       }
     }
     .tasbeeh-bar {
