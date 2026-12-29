@@ -1380,7 +1380,7 @@
         if (!snap.exists()) return null;
         const now = Date.now();
         const entries = Object.entries(snap.val() || {})
-          .filter(([, item]) => item && item.roomId && item.key && item.key !== myKey && !item.isPrivate && (now - (item.ts || 0) <= 10 * 60 * 1000))
+          .filter(([, item]) => item && item.roomId && item.key && !item.isPrivate && (now - (item.ts || 0) <= 10 * 60 * 1000))
           .sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
 
         for (const [entryKey, item] of entries) {
@@ -1493,6 +1493,7 @@
         await set(qRef, {
           roomId: waitingRoomId,
           key: waitingKey,
+          isPrivate: false,
           startedAt: waitingStartedAt,
           ts: Date.now()
         }).catch(() => {});
@@ -1512,6 +1513,30 @@
     async function findWaitingRoom(myKey = "") {
       const queued = await claimFromMatchQueue(myKey);
       if (queued) return queued;
+      try {
+        const snap = await get(ref(db, "rooms"));
+        if (!snap.exists()) return null;
+        const now = Date.now();
+        const roomsObj = snap.val() || {};
+        const candidates = Object.entries(roomsObj)
+          .filter(([rId, rVal]) => {
+            if (!rId || !rVal || typeof rVal !== "object") return false;
+            if (rVal.isPrivate || rVal.winner || rVal.leftBy) return false;
+            if (!rVal.players?.p1 || rVal.players?.p2) return false;
+            const p1Role = rVal.players?.p1 ? "p1" : null;
+            const pres = p1Role ? rVal.presence?.[p1Role] : null;
+            const isAlive = pres && pres.online !== false && (!pres.ts || (now - Number(pres.ts)) <= 35000);
+            return Boolean(isAlive);
+          })
+          .sort((a, b) => {
+            const ta = Number(a[1]?.presence?.p1?.ts || 0);
+            const tb = Number(b[1]?.presence?.p1?.ts || 0);
+            return tb - ta;
+          });
+        for (const [rId] of candidates) {
+          return rId;
+        }
+      } catch {}
       return null;
     }
 
@@ -1555,7 +1580,7 @@
           const pl = checkSnap.val();
           const k1 = pl?.p1?.key || sanitizeKey(pl?.p1?.name || "");
           const k2 = pl?.p2?.key || sanitizeKey(pl?.p2?.name || "");
-          if ((k1 && k1 === playerObj.key) || (k2 && k2 === playerObj.key)) {
+          if (k1 && k2 && k1 === playerObj.key && k2 === playerObj.key) {
             targetRoom = null;
           }
         }
