@@ -2320,18 +2320,45 @@
           document.getElementById("log").textContent = "تعذر تسجيل رمية القرعة، حاول مرة أخرى.";
           rollBtn.disabled = false;
         }
-      } else if (currentState.phase === "roll" && currentState.turn === myRole) {
+           } else if (currentState.phase === "roll" && currentState.turn === myRole) {
         const rollBtn = document.getElementById("rollBtn");
         if (rollBtn) rollBtn.disabled = true;
+
+        const expectedTurnId = Number(currentState.turnId || 0);
+        const expectedRollSeq = Number(currentState.rollSeq || 0);
+        const [fixedD1, fixedD2] = rollPairFair();
+
         try {
           const txRes = await runTransaction(ref(db, `rooms/${roomId}`), (st) => {
-            if (!st || st.winner || st.phase !== "roll" || st.turn !== myRole) return st;
+            if (!st || st.winner || st.phase !== "roll" || st.turn !== myRole) return undefined;
+            if (Number(st.turnId || 0) !== expectedTurnId) return undefined;
+            if (Number(st.rollSeq || 0) !== expectedRollSeq) return undefined;
+
             st.missedTurns = { ...(st.missedTurns || { p1: 0, p2: 0 }), [myRole]: 0 };
-            rollIntoState(st, myRole);
+            st.dice = [fixedD1, fixedD2];
+            st.lastDice = [fixedD1, fixedD2];
+            st.rollSeq = (st.rollSeq || 0) + 1;
+            st.remainingDice = fixedD1 === fixedD2 ? [fixedD1, fixedD1, fixedD1, fixedD1] : [fixedD1, fixedD2];
+            st.phase = "move";
+            st.turnStartedAt = Date.now();
+
+            if (!hasAnyMove(st, myRole, st.remainingDice)) {
+              st.remainingDice = [];
+              st.phase = "roll";
+              st.turn = enemyOf(myRole);
+              st.turnId = (st.turnId || 0) + 1;
+              st.turnStartedAt = Date.now();
+              st.lastMove = `رمية (${fixedD1}, ${fixedD2}) مسدودة بالكامل — تحول الدور فوراً للخصم`;
+            } else {
+              st.lastMove = `${st.players?.[myRole]?.name || myRole} رمى (${fixedD1}, ${fixedD2})`;
+            }
             return st;
           });
+
           if (txRes?.committed && txRes.snapshot?.exists()) {
             currentState = txRes.snapshot.val();
+            localSelectedStep = null;
+            localSelectedTurnId = -1;
             render(currentState);
           } else if (currentState?.phase === "roll" && currentState?.turn === myRole && rollBtn) {
             rollBtn.disabled = false;
