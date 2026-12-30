@@ -440,9 +440,9 @@
       .box { padding: 10px; }
       .board-frame { padding: 7px; }
       .board-inner { height: 376px; min-height: 376px; max-height: 376px; grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
-      .checker { width: 29px; min-width: 29px; max-width: 29px; height: 29px; min-height: 29px; max-height: 29px; aspect-ratio: 1 / 1; flex: 0 0 29px; font-size: 10px; }
-      .stack .checker + .checker { margin-top: -9px; }
-      .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: -9px; }
+      .checker { --c-size: clamp(22px, 5.2vw, 29px); width: var(--c-size); min-width: var(--c-size); max-width: var(--c-size); height: var(--c-size); min-height: var(--c-size); max-height: var(--c-size); aspect-ratio: 1 / 1; flex: 0 0 var(--c-size); font-size: 10px; }
+      .stack .checker + .checker { margin-top: calc(var(--c-size) * -0.42); }
+      .pt.bot .stack .checker + .checker { margin-top: 0; margin-bottom: calc(var(--c-size) * -0.42); }
       .pt.top .checker { margin-top: 1px; }
       .pt.bot .checker { margin-bottom: 1px; }
       .players-bar { gap: 5px; margin-bottom: 6px; }
@@ -609,7 +609,7 @@
       <div class="row" style="margin:0;">
         
         <button id="resetOpeningBtn" class="chip hidden" onclick="resetOpeningRoll()">إعادة القرعة</button>
-        <button id="bearOffBtn" class="sec hidden" style="padding:6px 12px;font-size:13px;" onclick="handleBearOffClick()">قش</button>
+        <!-- bearOffBtn moved next to rollBtn -->
         <button id="forfeitRoundBtn" class="chip hidden" style="background:#b45309;color:#fef3c7;border:1px solid #fbbf24;" onclick="handleForfeitRound()">إنهاء الدور (15 للخصم)</button>
         <div id="boardToast" class="board-toast hidden" style="position:static;transform:none;animation:none;pointer-events:none;padding:4px 10px;font-size:12px;border-radius:999px;"></div>
         <span id="diceInfo" class="hidden"></span>
@@ -659,8 +659,11 @@
     </div>
 
     <div id="chatBox" class="hidden" style="margin-top:8px;position:sticky;bottom:0;z-index:20;background:#1e293b;padding:6px 0 4px;">
-      <div class="bottom-controls-row" style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:nowrap;width:100%;">
-        <button id="rollBtn" onclick="handleRoll()" disabled style="flex:1 1 auto;min-width:0;padding:11px 12px;border-radius:999px;font-size:14px;white-space:nowrap;">رمي القرعة</button>
+      <div class="bottom-controls-row" style="display:flex;gap:6px;justify-content:space-between;align-items:center;flex-wrap:nowrap;width:100%;">
+        <div style="display:flex;gap:6px;align-items:center;flex:1 1 auto;min-width:0;">
+          <button id="rollBtn" onclick="handleRoll()" disabled style="flex:0 1 175px;min-width:0;height:40px;padding:0 12px;border-radius:999px;font-size:13.5px;white-space:nowrap;">رمي القرعة</button>
+          <button id="bearOffBtn" class="sec hidden" style="height:40px;padding:0 14px;border-radius:999px;font-size:13.5px;white-space:nowrap;flex:0 0 auto;" onclick="handleBearOffClick()">قش</button>
+        </div>
         <div style="display:flex;gap:6px;align-items:center;flex:0 0 auto;">
           <button type="button" class="chip" style="border-radius:999px;padding:8px 12px;background:#1e293b;border:1.5px solid #38bdf8;color:#e0f2fe;white-space:nowrap;" onclick="toggleChatPopover('msg')">☁️ رسائل</button>
           <button type="button" class="chip" style="border-radius:999px;padding:8px 12px;background:#1e293b;border:1.5px solid #fbbf24;color:#fef3c7;white-space:nowrap;" onclick="toggleChatPopover('stk')">☁️ صور</button>
@@ -2520,6 +2523,71 @@
       }
     }
 
+    function animateRealCheckerMove(fromPt, toPt, role, isBearOff = false) {
+      try {
+        if (!fromPt || !role) return;
+        if (!isBearOff && fromPt === toPt) return;
+        const boardFrame = document.querySelector(".board-frame");
+        const fromEl = boardFrame?.querySelector(`.pt[data-pt="${fromPt}"] .checker`);
+        const toEl = isBearOff
+          ? document.getElementById("bearOffBtn")
+          : boardFrame?.querySelector(`.pt[data-pt="${toPt}"]`);
+        if (!boardFrame || !fromEl || !toEl) return;
+        const fRect = fromEl.getBoundingClientRect();
+        const tRect = toEl.getBoundingClientRect();
+        if (!fRect.width || !tRect.width) return;
+        const dx = (tRect.left + tRect.width / 2) - (fRect.left + fRect.width / 2);
+        const dy = (tRect.top + tRect.height / 2) - (fRect.top + fRect.height / 2);
+        const prevTransition = fromEl.style.transition;
+        const prevTransform = fromEl.style.transform;
+        const prevZ = fromEl.style.zIndex;
+        fromEl.style.transition = "none";
+        fromEl.style.zIndex = "35";
+        fromEl.style.transform = `translate3d(${-dx}px, ${-dy}px, 0)`;
+        void fromEl.offsetWidth;
+        requestAnimationFrame(() => {
+          fromEl.style.transition = "transform 360ms cubic-bezier(.22, .78, .25, 1)";
+          fromEl.style.transform = "translate3d(0, 0, 0)";
+        });
+        setTimeout(() => {
+          fromEl.style.transition = prevTransition;
+          fromEl.style.transform = prevTransform;
+          fromEl.style.zIndex = prevZ;
+        }, 390);
+      } catch {}
+    }
+
+    let prevPiecesSnapshot = null;
+    function detectAndAnimatePiecesDiff(prevSnap, nextSt) {
+      try {
+        if (!prevSnap || !nextSt?.pieces) return;
+        for (const role of ["p1", "p2"]) {
+          const oldList = Array.isArray(prevSnap[role]) ? prevSnap[role] : [];
+          const newList = Array.isArray(nextSt.pieces[role]) ? nextSt.pieces[role] : [];
+          if (oldList.length !== newList.length) continue;
+          let fromStep = null;
+          let toStep = null;
+          for (let i = 0; i < oldList.length; i++) {
+            if (Number(oldList[i]) !== Number(newList[i])) {
+              fromStep = Number(oldList[i]);
+              toStep = Number(newList[i]);
+              break;
+            }
+          }
+          if (fromStep !== null && toStep !== null) {
+            const fromPt = stepToPoint(role, fromStep);
+            const isBearOff = toStep >= BEAR_OFF_STEP;
+            const toPt = isBearOff ? null : stepToPoint(role, toStep);
+            if (fromPt && (isBearOff || (toPt && toPt !== fromPt))) {
+              requestAnimationFrame(() => animateRealCheckerMove(fromPt, toPt, role, isBearOff));
+              playMoveSound();
+              break;
+            }
+          }
+        }
+      } catch {}
+    }
+
     function renderHalf(id, pts, isTop, st) {
       const el = document.getElementById(id);
       el.innerHTML = "";
@@ -2599,6 +2667,13 @@
         diffBadge.textContent = pip1 === pip2 ? "تعادل في الخطوات" : (pip1 < pip2 ? `الأبيض متقدم بـ ${pip2 - pip1}` : `الأسود متقدم بـ ${pip1 - pip2}`);
       }
 
+      if (st?.pieces) {
+        detectAndAnimatePiecesDiff(prevPiecesSnapshot, st);
+        prevPiecesSnapshot = {
+          p1: Array.isArray(st.pieces.p1) ? [...st.pieces.p1] : [],
+          p2: Array.isArray(st.pieces.p2) ? [...st.pieces.p2] : []
+        };
+      }
       renderHalf("topLeft", TOP_LEFT, true, st);
       renderHalf("topRight", TOP_RIGHT, true, st);
       renderHalf("botLeft", BOT_LEFT, false, st);
